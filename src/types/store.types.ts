@@ -339,6 +339,24 @@ export interface StoreTeamSummary {
   branches_with_cashiers: number
   cashiers_active: number
   failed_pin_30d: number
+  /** Cupo de empleados del POS (todos los roles): incluidos del plan + adicionales. */
+  pos_employees?: PosEmployeesQuota
+}
+
+/**
+ * `limited` false = el plan no limita (PDV, planes sin el campo): `limit` y
+ * `available` vienen en null. Los adicionales se cobran aparte y no se
+ * pierden al renovar el plan.
+ */
+export interface PosEmployeesQuota {
+  limited: boolean
+  included: number
+  extra: number
+  limit: number | null
+  active: number
+  available: number | null
+  can_add: boolean
+  plan_name: string | null
 }
 
 export interface StoreTeamUser {

@@ -5,7 +5,7 @@ import type {
   SubscriptionHistory, TopProduct, StoreFlag,
   StoreConfigUpdate, StorePlanConfigUpdate,
   AvailablePlan, CreateStorePayload, CreateStoreResult,
-  PlanChangesResult, PlanPaymentUpdate, StoreTeam, StoreAdminEvent
+  PlanChangesResult, PlanPaymentUpdate, StoreTeam, StoreAdminEvent, PosEmployeesQuota
 } from '@/types/store.types'
 
 export async function getStoresList(filters: Partial<StoreListFilters> = {}) {
@@ -76,6 +76,15 @@ export async function updatePlanPayment(storeId: number, planRowId: number, data
 export async function getStoreTeam(storeId: number) {
   const res = await api.get<{ success: boolean; data: StoreTeam }>(
     `/superadmin/dashboard/stores/${storeId}/team`
+  )
+  return res.data
+}
+
+/** Cajeros POS adicionales (cobrados aparte). Queda en la bitácora de la tienda. */
+export async function updateStorePosEmployees(storeId: number, extra: number, reason?: string) {
+  const res = await api.put<{ success: boolean; message: string; data: PosEmployeesQuota }>(
+    `/superadmin/dashboard/stores/${storeId}/pos-employees`,
+    reason ? { extra, reason } : { extra }
   )
   return res.data
 }

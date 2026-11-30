@@ -67,7 +67,8 @@ const COLUMN_LABELS: Record<string, string> = {
   tienda_grupo: 'Grupo',
   tienda_swintegracionfb: 'Integración Facebook',
   tienda_sw_alerta_pago: 'Alerta de pago',
-  tienda_umami_website_id: 'Umami'
+  tienda_umami_website_id: 'Umami',
+  tiendageneral_pos_empleados_adicionales: 'Cajeros POS adicionales'
 }
 
 const BOOLEAN_COLUMNS = new Set([
