@@ -384,6 +384,8 @@ export interface CommissionPeriodRow {
   plan: string | null
   /** Monto de ventas del periodo: la base sobre la que se calcula la comision. */
   base: number
+  /** Moneda en que vende la tienda: base y comision estan en ella. */
+  currency: string
   ventas: number
   rate: number
   commission: number

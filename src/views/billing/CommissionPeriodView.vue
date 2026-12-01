@@ -65,7 +65,7 @@
           </div>
           <div>
             <span class="text-gray-500">Suma sin facturar:</span>
-            <strong class="ml-1 text-gray-900">{{ formatCurrency(data.total_a_facturar) }}</strong>
+            <strong class="ml-1 text-gray-900">{{ totalsLabel(data.rows.filter(r => r.can_emit)) }}</strong>
           </div>
         </div>
       </div>
@@ -102,7 +102,7 @@
       >
         <span class="text-sm font-medium text-gray-700">
           {{ selectedIds.length }} seleccionada{{ selectedIds.length === 1 ? '' : 's' }}
-          · {{ formatCurrency(selectedTotal) }}
+          · {{ selectedTotal }}
         </span>
         <div class="flex items-center gap-2">
           <Checkbox v-model="batchSendEmail" inputId="batchEmail" binary />
@@ -165,7 +165,7 @@
 
         <Column field="base" header="Ventas del periodo">
           <template #body="{ data: row }">
-            <span class="text-gray-900">{{ formatCurrency(row.base) }}</span>
+            <span class="text-gray-900">{{ moneyIn(row.base, row.currency) }}</span>
             <span class="text-xs text-gray-400 ml-1">({{ row.ventas }})</span>
           </template>
         </Column>
@@ -183,7 +183,7 @@
 
         <Column field="commission_with_tax" header="Comision (con IGV)">
           <template #body="{ data: row }">
-            <span class="font-medium text-gray-900">{{ formatCurrency(row.commission_with_tax) }}</span>
+            <span class="font-medium text-gray-900">{{ moneyIn(row.commission_with_tax, row.currency, 2) }}</span>
           </template>
         </Column>
 
@@ -273,7 +273,7 @@
           <span class="col-span-2">{{ preview.period }}</span>
 
           <span class="text-gray-500">Ventas</span>
-          <span class="col-span-2">{{ formatCurrency(preview.base || 0) }}</span>
+          <span class="col-span-2">{{ moneyIn(preview.base || 0, preview.currency || 'PEN') }}</span>
 
           <span class="text-gray-500">Total</span>
           <span class="col-span-2 font-semibold">
@@ -381,7 +381,6 @@ import Dialog from 'primevue/dialog'
 import Checkbox from 'primevue/checkbox'
 import { useToast } from 'primevue/usetoast'
 import { useConfirm } from 'primevue/useconfirm'
-import { useFormatters } from '@/composables/useFormatters'
 import AssignStoreDialog from '@/components/customers/AssignStoreDialog.vue'
 import {
   getCommissionPeriod,
@@ -408,7 +407,6 @@ function openAssign(row: CommissionPeriodRow) {
   assignStore.value = { tienda_id: row.tienda_id, name: row.tienda }
   assignVisible.value = true
 }
-const { formatCurrency } = useFormatters()
 
 const data = ref<CommissionPeriodResponse | null>(null)
 const loading = ref(false)
@@ -448,10 +446,20 @@ function toggle(tiendaId: number) {
 }
 
 const selectedTotal = computed(() =>
-  (data.value?.rows ?? [])
-    .filter(r => selectedIds.value.includes(r.tienda_id))
-    .reduce((sum, r) => sum + r.commission_with_tax, 0)
+  totalsLabel((data.value?.rows ?? []).filter(r => selectedIds.value.includes(r.tienda_id)))
 )
+
+// Cada tienda cobra comisión en la moneda en que vende: los totales no se mezclan.
+function moneyIn(value: number, currency: string, decimals = 0): string {
+  const symbol = currency === 'USD' ? 'US$ ' : currency === 'PEN' ? 'S/' : `${currency} `
+  return symbol + value.toLocaleString('es-PE', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+}
+function totalsLabel(rows: CommissionPeriodRow[]): string {
+  const by: Record<string, number> = {}
+  for (const r of rows) by[r.currency] = (by[r.currency] ?? 0) + r.commission_with_tax
+  const parts = Object.entries(by).sort(([a], [b]) => (a === 'PEN' ? -1 : b === 'PEN' ? 1 : a.localeCompare(b)))
+  return parts.length ? parts.map(([c, v]) => moneyIn(v, c, 2)).join(' + ') : moneyIn(0, 'PEN', 2)
+}
 
 // --- Emision individual ---
 const emitDialogVisible = ref(false)
@@ -532,7 +540,7 @@ function confirmBatch() {
   confirm.require({
     header: 'Emitir en lote',
     message:
-      `Se emitiran ${n} comprobante${n === 1 ? '' : 's'} por ${formatCurrency(selectedTotal.value)}` +
+      `Se emitiran ${n} comprobante${n === 1 ? '' : 's'} por ${selectedTotal.value}` +
       (batchSendEmail.value ? ' y se enviaran por correo al comercio' : '') +
       '. Emitir es irreversible: consume correlativo y llega a SUNAT.',
     icon: 'pi pi-exclamation-triangle',
