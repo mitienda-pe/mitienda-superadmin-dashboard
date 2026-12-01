@@ -24,7 +24,8 @@ const BILLING_PATHS = ['/billing/emit', '/billing/plan-sales', '/billing/culqi-c
 
 /** Lo emitido y lo cobrado: comprobantes, abonos, líneas, conceptos, etiquetas, ingresos. */
 const FINANCE_PATHS = [
-  '/billing/invoices', '/billing/commissions', '/billing/ledger', '/billing/concepts', '/billing/tags', '/billing/income'
+  '/billing/invoices', '/billing/commissions', '/billing/ledger', '/billing/concepts', '/billing/tags', '/billing/income',
+  '/billing/projects'
 ]
 
 /** Bancos: para conciliar ingresos alcanza con `reconcile` (dentro, se ve solo lo suyo). */

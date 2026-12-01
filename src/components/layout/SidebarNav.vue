@@ -92,6 +92,7 @@ const navGroups: NavGroup[] = [
       { path: '/billing/culqi-charges', label: 'Cobros Culqi por revisar', icon: 'pi pi-exclamation-circle' },
       { path: '/billing/payment-links', label: 'Links de pago', icon: 'pi pi-credit-card' },
       { path: '/billing/commission-period', label: 'Cierre de comisiones', icon: 'pi pi-calendar-clock' },
+      { path: '/billing/projects', label: 'Proyectos', icon: 'pi pi-briefcase' },
       { path: '/billing/invoices', label: 'Comprobantes', icon: 'pi pi-file-edit', also: siblings(INVOICES_TABS) },
       { path: '/billing/ledger', label: 'Líneas facturadas', icon: 'pi pi-list' },
       { path: '/billing/concepts', label: 'Conceptos facturados', icon: 'pi pi-th-large' },

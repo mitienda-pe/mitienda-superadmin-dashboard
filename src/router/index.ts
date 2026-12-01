@@ -171,6 +171,17 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/billing/PlanSalesListView.vue')
       },
       {
+        // Proyectos y servicios a la medida, cobrados por cuotas o hitos.
+        path: 'projects',
+        name: 'BillingProjects',
+        component: () => import('@/views/billing/ProjectsView.vue')
+      },
+      {
+        path: 'projects/:id',
+        name: 'BillingProjectDetail',
+        component: () => import('@/views/billing/ProjectDetailView.vue')
+      },
+      {
         // Cargos de suscripción de Culqi que el webhook no aplicó solo.
         path: 'culqi-charges',
         name: 'BillingCulqiCharges',
