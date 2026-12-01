@@ -135,6 +135,22 @@
           <template #body="{ data: row }">
             <div class="font-medium text-gray-900">{{ row.tienda }}</div>
             <div class="text-xs text-gray-400">#{{ row.tienda_id }} · {{ row.plan || 'Sin plan' }}</div>
+            <div v-if="row.bill_to" class="text-xs text-gray-500 mt-0.5">
+              Facturar a
+              <router-link
+                v-if="row.bill_to.customer_id"
+                :to="`/customers/${row.bill_to.customer_id}`"
+                class="text-primary hover:underline"
+                v-tooltip.top="'Del Directorio de clientes'"
+              >{{ row.bill_to.name || row.bill_to.document }}</router-link>
+              <span v-else v-tooltip.top="'Datos de facturación de la tienda'">{{ row.bill_to.name || row.bill_to.document }}</span>
+              <span class="text-gray-400"> · {{ row.bill_to.document }}</span>
+            </div>
+            <router-link
+              v-else-if="!row.comprobante && !row.exonerated"
+              :to="{ path: '/customers', query: { q: row.tienda } }"
+              class="text-xs text-primary hover:underline"
+            >Buscar su cliente en el Directorio</router-link>
           </template>
         </Column>
 

@@ -395,6 +395,8 @@ export interface CommissionPeriodRow {
   exoneration_reason: string | null
   /** La tasa viene de un acuerdo propio, no del plan. */
   rate_is_custom: boolean
+  /** A quien se le factura: datos de la tienda o su cliente en el Directorio. */
+  bill_to: { document: string; name: string; source: 'tienda' | 'directorio'; customer_id: number | null } | null
   /** Serie-numero, si ya se emitio (por este panel o por el legacy). */
   comprobante: string | null
   tiendacomision_id: number | null
