@@ -145,12 +145,21 @@
               >{{ row.bill_to.name || row.bill_to.document }}</router-link>
               <span v-else v-tooltip.top="'Datos de facturación de la tienda'">{{ row.bill_to.name || row.bill_to.document }}</span>
               <span class="text-gray-400"> · {{ row.bill_to.document }}</span>
+              <button
+                v-if="!row.comprobante"
+                type="button"
+                class="ml-1 text-gray-400 hover:text-primary"
+                v-tooltip.top="'Facturar a otro cliente'"
+                :aria-label="`Facturar ${row.tienda} a otro cliente`"
+                @click="openAssign(row)"
+              ><i class="pi pi-user-edit text-[11px]"></i></button>
             </div>
-            <router-link
+            <button
               v-else-if="!row.comprobante && !row.exonerated"
-              :to="{ path: '/customers', query: { q: row.tienda } }"
+              type="button"
               class="text-xs text-primary hover:underline"
-            >Buscar su cliente en el Directorio</router-link>
+              @click="openAssign(row)"
+            >Asignar a un cliente…</button>
           </template>
         </Column>
 
@@ -358,6 +367,7 @@
         <Button label="Cerrar" @click="batchResultVisible = false" />
       </template>
     </Dialog>
+    <AssignStoreDialog v-model:visible="assignVisible" :store="assignStore" @assigned="load" />
   </div>
 </template>
 
@@ -372,6 +382,7 @@ import Checkbox from 'primevue/checkbox'
 import { useToast } from 'primevue/usetoast'
 import { useConfirm } from 'primevue/useconfirm'
 import { useFormatters } from '@/composables/useFormatters'
+import AssignStoreDialog from '@/components/customers/AssignStoreDialog.vue'
 import {
   getCommissionPeriod,
   previewCommissionInvoice,
@@ -389,6 +400,14 @@ import type {
 
 const toast = useToast()
 const confirm = useConfirm()
+
+// Asignar la tienda a su cliente del Directorio sin salir del cierre.
+const assignVisible = ref(false)
+const assignStore = ref<{ tienda_id: number; name: string } | null>(null)
+function openAssign(row: CommissionPeriodRow) {
+  assignStore.value = { tienda_id: row.tienda_id, name: row.tienda }
+  assignVisible.value = true
+}
 const { formatCurrency } = useFormatters()
 
 const data = ref<CommissionPeriodResponse | null>(null)

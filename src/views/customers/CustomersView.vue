@@ -26,7 +26,17 @@
     </div>
 
     <div v-if="results.customers.length" class="space-y-3">
-      <div v-for="c in results.customers" :key="c.id" class="bg-white rounded-xl border border-gray-200 p-4">
+      <div
+        v-for="c in sortedCustomers"
+        :key="c.id"
+        class="bg-white rounded-xl border p-4"
+        :class="isPlaceholder(c) ? 'border-amber-200' : 'border-gray-200'"
+      >
+        <div v-if="isPlaceholder(c)" class="mb-2 text-xs text-amber-800 bg-amber-50 rounded-lg px-3 py-2">
+          <i class="pi pi-exclamation-triangle mr-1"></i>
+          No es un cliente real: reúne las tiendas cuya venta se registró sin RUC ni DNI
+          ({{ c.stores.length }} en total). Usa <strong>Asignar a un cliente</strong> en la tienda para decir a quién se le factura.
+        </div>
         <div class="flex flex-wrap items-start justify-between gap-3">
           <router-link :to="`/customers/${c.id}`" class="min-w-0 group">
             <div class="font-semibold text-gray-900 group-hover:text-primary">{{ c.name }}</div>
@@ -39,21 +49,43 @@
           </div>
         </div>
         <div v-if="c.stores.length" class="mt-3 flex flex-wrap gap-2">
-          <router-link
-            v-for="s in c.stores"
+          <div
+            v-for="s in visibleStores(c)"
             :key="s.tienda_id"
-            :to="`/stores/${s.tienda_id}`"
-            class="inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm hover:border-primary"
+            class="inline-flex items-center rounded-lg border text-sm"
             :class="s.is_current ? 'border-gray-300 text-gray-800' : 'border-dashed border-gray-200 text-gray-500'"
-            :title="s.is_current ? 'Se le factura con este documento' : 'Se le facturó con este documento antes'"
           >
-            <i class="pi pi-shop text-xs"></i>
-            <span>{{ s.name }}</span>
-            <span class="text-xs text-gray-400">{{ s.domain || `${s.slug}.mitienda.pe` }}</span>
-            <span v-if="s.plan" class="text-xs" :class="s.active ? 'text-green-700' : 'text-gray-400'">
-              {{ s.plan }}{{ s.active ? '' : ' · vencido' }}
-            </span>
-          </router-link>
+            <router-link
+              :to="`/stores/${s.tienda_id}`"
+              class="inline-flex items-center gap-2 px-3 py-1.5 hover:text-primary"
+              :title="s.is_current ? 'Se le factura con este documento' : 'Se le facturó con este documento antes'"
+            >
+              <i class="pi pi-shop text-xs"></i>
+              <span>{{ s.name }}</span>
+              <span class="text-xs text-gray-400">{{ s.domain || `${s.slug}.mitienda.pe` }}</span>
+              <span v-if="s.plan" class="text-xs" :class="s.active ? 'text-green-700' : 'text-gray-400'">
+                {{ s.plan }}{{ s.active ? '' : ' · vencido' }}
+              </span>
+            </router-link>
+            <Button
+              v-if="canWrite"
+              :label="isPlaceholder(c) ? 'Asignar a un cliente' : undefined"
+              icon="pi pi-user-edit"
+              size="small"
+              text
+              :severity="isPlaceholder(c) ? undefined : 'secondary'"
+              class="!py-1 !px-2 border-l border-gray-200 rounded-none"
+              v-tooltip.top="isPlaceholder(c) ? undefined : 'Facturar esta tienda a otro cliente'"
+              :aria-label="`Facturar ${s.name} a otro cliente`"
+              @click="openAssign(s)"
+            />
+          </div>
+          <button
+            v-if="hiddenStores(c) > 0"
+            type="button"
+            class="text-xs text-gray-500 hover:text-primary px-2"
+            @click="expanded[c.id] = !expanded[c.id]"
+          >{{ expanded[c.id] ? 'Mostrar solo las que coinciden' : `y ${hiddenStores(c)} tiendas más que no coinciden` }}</button>
         </div>
         <div v-else class="mt-2 text-xs text-gray-400">Sin tienda vinculada (comprobantes emitidos a mano).</div>
       </div>
@@ -62,18 +94,30 @@
     <div v-if="results.stores_without_customer.length" class="bg-white rounded-xl border border-gray-200 p-4">
       <div class="text-sm font-medium text-gray-800 mb-2">Tiendas que nunca se facturaron</div>
       <div class="flex flex-wrap gap-2">
-        <router-link
+        <div
           v-for="s in results.stores_without_customer"
           :key="s.tienda_id"
-          :to="`/stores/${s.tienda_id}`"
-          class="inline-flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:border-primary"
+          class="inline-flex items-center rounded-lg border border-gray-200 text-sm text-gray-700"
         >
-          <i class="pi pi-shop text-xs"></i>{{ s.name }}
-          <span class="text-xs text-gray-400">{{ s.domain || `${s.slug}.mitienda.pe` }}</span>
-          <span v-if="s.contact" class="text-xs text-gray-500">· {{ s.contact }}</span>
-        </router-link>
+          <router-link :to="`/stores/${s.tienda_id}`" class="inline-flex items-center gap-2 px-3 py-1.5 hover:text-primary">
+            <i class="pi pi-shop text-xs"></i>{{ s.name }}
+            <span class="text-xs text-gray-400">{{ s.domain || `${s.slug}.mitienda.pe` }}</span>
+            <span v-if="s.contact" class="text-xs text-gray-500">· {{ s.contact }}</span>
+          </router-link>
+          <Button
+            v-if="canWrite"
+            label="Asignar a un cliente"
+            icon="pi pi-user-edit"
+            size="small"
+            text
+            class="!py-1 !px-2 border-l border-gray-200 rounded-none"
+            @click="openAssign(s)"
+          />
+        </div>
       </div>
     </div>
+
+    <AssignStoreDialog v-model:visible="assignVisible" :store="assignStore" @assigned="run(query)" />
   </div>
 </template>
 
@@ -85,6 +129,7 @@ import Button from 'primevue/button'
 import { useToast } from 'primevue/usetoast'
 import { useAuthStore } from '@/stores/auth.store'
 import { searchCustomers, createCustomer, customerErrorMessage, type PlatformCustomer, type CustomerStore } from '@/api/customers.api'
+import AssignStoreDialog from '@/components/customers/AssignStoreDialog.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -97,6 +142,36 @@ const results = reactive<{ customers: PlatformCustomer[]; stores_without_custome
 const toast = useToast()
 const authStore = useAuthStore()
 const creating = ref(false)
+const canWrite = computed(() => authStore.canWrite('billing') || authStore.canWrite('finance'))
+
+// "Por confirmar" (documento de nueves) no es un cliente: junta las tiendas
+// vendidas sin documento. Va al final y solo con las tiendas que coinciden.
+const isPlaceholder = (c: PlatformCustomer) => /^9+$/.test(c.document)
+const sortedCustomers = computed(() => [...results.customers].sort((a, b) => Number(isPlaceholder(a)) - Number(isPlaceholder(b))))
+const expanded = reactive<Record<number, boolean>>({})
+
+function normalize(text: string): string {
+  return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+}
+function matches(s: CustomerStore): boolean {
+  const q = normalize(searched.value)
+  return q !== '' && [s.name, s.slug, s.domain ?? '', String(s.tienda_id), s.contact ?? '', s.contact_email ?? ''].some(v => normalize(v).includes(q))
+}
+function visibleStores(c: PlatformCustomer): CustomerStore[] {
+  if (!isPlaceholder(c) || expanded[c.id]) return c.stores
+  const hit = c.stores.filter(matches)
+  return hit
+}
+function hiddenStores(c: PlatformCustomer): number {
+  return isPlaceholder(c) ? c.stores.length - c.stores.filter(matches).length : 0
+}
+
+const assignVisible = ref(false)
+const assignStore = ref<{ tienda_id: number; name: string } | null>(null)
+function openAssign(s: CustomerStore) {
+  assignStore.value = { tienda_id: s.tienda_id, name: s.name }
+  assignVisible.value = true
+}
 
 /** Lo buscado, si es un RUC o DNI que todavía no tiene ficha. */
 const candidateDocument = computed(() => {
