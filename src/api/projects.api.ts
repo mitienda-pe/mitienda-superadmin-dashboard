@@ -45,6 +45,9 @@ export interface Project {
   /** Armado desde el histórico: el total falta confirmarlo. */
   estimated: boolean
   notes: string | null
+  /** Código y etiquetas (dimension_id -> value_id) con que se facturan sus cuotas. */
+  invoice_code: string | null
+  tags: Record<number, number>
   balance: ProjectBalance
   /** Contratado menos planificado: si no es cero, el plan no cuadra. */
   plan_gap: number
@@ -64,6 +67,8 @@ export interface ProjectInput {
   status?: ProjectStatus
   start_date?: string | null
   notes?: string | null
+  invoice_code?: string | null
+  tags?: Record<number, number | null>
   plan?: PlanInput
 }
 
@@ -81,7 +86,59 @@ export interface InstallmentInput {
   notes?: string | null
 }
 
+/** Una factura por armar: cuotas vencidas e hitos listos de un cliente, en una moneda. */
+export interface ToInvoiceGroup {
+  customer_id: number
+  currency: 'PEN' | 'USD'
+  /** Con la forma del receptor del formulario de emisión manual. */
+  client: { type: 'customer'; id: number; document_number: string; name: string; address: string; email: string; hint: string; can_invoice: boolean }
+  total: number
+  lines: {
+    installment_id: number
+    project_id: number
+    project: string
+    description: string
+    amount: number
+    kind: 'fecha' | 'hito'
+    due_date: string | null
+    /** Ya venció (o el hito está listo); si no, vence este mes. */
+    overdue: boolean
+    code: string | null
+    tags: Record<number, number>
+  }[]
+}
+
+export interface LinkCandidate {
+  item_id: number
+  invoice_id: number
+  invoice_number: string
+  issue_date: string
+  description: string
+  net: number
+  total: number
+  score: number
+}
+
+/** Borrador que Proyectos deja para el formulario de emisión manual. */
+export const EMIT_DRAFT_KEY = 'mt.manualEmitDraft'
+
 const BASE = '/superadmin/projects'
+
+export async function getToInvoice(until?: string) {
+  return (await api.get<{ data: ToInvoiceGroup[] }>(`${BASE}/to-invoice`, { params: { until } })).data.data
+}
+
+export async function getLinkCandidates(installmentId: number) {
+  return (await api.get<{ data: LinkCandidate[] }>(`${BASE}/installments/${installmentId}/candidates`)).data.data
+}
+
+export async function linkInstallment(installmentId: number, itemId: number) {
+  return (await api.post<{ data: Project }>(`${BASE}/installments/${installmentId}/link`, { item_id: itemId })).data.data
+}
+
+export async function unlinkInstallment(installmentId: number) {
+  return (await api.delete<{ data: Project }>(`${BASE}/installments/${installmentId}/link`)).data.data
+}
 
 export async function getProjects(params: { status?: string; customer_id?: number; q?: string } = {}) {
   const res = await api.get<{ data: { projects: Project[]; totals: Record<string, Omit<ProjectBalance, 'planned' | 'due_to_invoice'>>; statuses: Record<ProjectStatus, string> } }>(BASE, { params })

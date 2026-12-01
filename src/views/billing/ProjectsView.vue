@@ -24,6 +24,47 @@
       </div>
     </div>
 
+    <!-- Por facturar: una factura por cliente -->
+    <div v-if="toInvoice.length" class="bg-white rounded-xl border border-amber-200 p-4 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="font-semibold text-gray-900">Por facturar hasta fin de mes</h2>
+          <p class="text-sm text-gray-500">Cuotas que vencen hasta el {{ formatDate(monthEnd) }} e hitos listos. Una factura por cliente; cada línea queda unida a su cuota.</p>
+        </div>
+      </div>
+      <div v-for="g in toInvoice" :key="`${g.customer_id}-${g.currency}`" class="rounded-lg border border-gray-200">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-gray-50 rounded-t-lg">
+          <div class="text-sm">
+            <span class="font-medium text-gray-900">{{ g.client.name }}</span>
+            <span class="text-gray-500 font-mono text-xs ml-1">{{ g.client.document_number }}</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="text-sm tabular-nums">{{ money(selectedTotal(g), g.currency) }} <span class="text-gray-500">+ IGV</span></span>
+            <Button
+              v-if="canWrite"
+              label="Preparar factura"
+              icon="pi pi-file-plus"
+              size="small"
+              :disabled="!selectedLines(g).length"
+              @click="prepare(g)"
+            />
+          </div>
+        </div>
+        <ul class="divide-y divide-gray-100">
+          <li v-for="l in g.lines" :key="l.installment_id" class="flex items-center gap-3 px-3 py-2 text-sm">
+            <Checkbox v-model="picked[l.installment_id]" binary :inputId="`pick-${l.installment_id}`" />
+            <label :for="`pick-${l.installment_id}`" class="flex-1 min-w-0">
+              <span class="text-gray-900">{{ l.description }}</span>
+              <span class="ml-2 text-xs" :class="l.overdue ? 'text-amber-700' : 'text-gray-500'">
+                {{ l.kind === 'hito' ? 'hito listo' : (l.overdue ? `venció el ${formatDate(l.due_date)}` : `vence el ${formatDate(l.due_date)}`) }}
+              </span>
+            </label>
+            <span class="tabular-nums whitespace-nowrap">{{ money(l.amount, g.currency) }}</span>
+          </li>
+        </ul>
+      </div>
+    </div>
+
     <div class="flex flex-wrap items-center gap-3">
       <SelectButton v-model="status" :options="STATUS_FILTERS" optionLabel="label" optionValue="value" :allowEmpty="false" @change="load" />
       <span class="relative">
@@ -167,7 +208,11 @@ import Textarea from 'primevue/textarea'
 import { useToast } from 'primevue/usetoast'
 import { useAuthStore } from '@/stores/auth.store'
 import { searchCustomers, type PlatformCustomer } from '@/api/customers.api'
-import { getProjects, createProject, projectErrorMessage, money, PROJECT_STATUS, type Project } from '@/api/projects.api'
+import Checkbox from 'primevue/checkbox'
+import {
+  getProjects, createProject, getToInvoice, projectErrorMessage, money, PROJECT_STATUS, EMIT_DRAFT_KEY,
+  type Project, type ToInvoiceGroup
+} from '@/api/projects.api'
 
 const router = useRouter()
 const toast = useToast()
@@ -198,13 +243,47 @@ function pct(p: Project): number {
   return p.balance.amount > 0 ? Math.min(100, Math.round((p.balance.invoiced / p.balance.amount) * 100)) : 0
 }
 
+// --- Por facturar ---
+const toInvoice = ref<ToInvoiceGroup[]>([])
+const picked = reactive<Record<number, boolean>>({})
+const monthEnd = (() => {
+  const d = new Date()
+  return iso(new Date(d.getFullYear(), d.getMonth() + 1, 0))
+})()
+function selectedLines(g: ToInvoiceGroup) {
+  return g.lines.filter(l => picked[l.installment_id])
+}
+function selectedTotal(g: ToInvoiceGroup): number {
+  return Math.round(selectedLines(g).reduce((s, l) => s + l.amount, 0) * 100) / 100
+}
+/** Deja el borrador al formulario de emisión manual, que hace la vista previa y emite. */
+function prepare(g: ToInvoiceGroup) {
+  const draft = {
+    client: g.client,
+    currency: g.currency,
+    lines: selectedLines(g).map(l => ({ installment_id: l.installment_id, code: l.code ?? '', description: l.description, amount: l.amount, tags: l.tags }))
+  }
+  try {
+    sessionStorage.setItem(EMIT_DRAFT_KEY, JSON.stringify(draft))
+  } catch {
+    toast.add({ severity: 'error', summary: 'El navegador no deja guardar el borrador', life: 5000 })
+    return
+  }
+  router.push({ path: '/billing/emit', query: { from: 'projects' } })
+}
+
 async function load() {
   loading.value = true
   error.value = null
   try {
-    const data = await getProjects({ status: status.value || undefined, q: q.value.trim() || undefined })
+    const [data, groups] = await Promise.all([
+      getProjects({ status: status.value || undefined, q: q.value.trim() || undefined }),
+      getToInvoice()
+    ])
     projects.value = data.projects
     totals.value = data.totals
+    toInvoice.value = groups
+    for (const g of groups) for (const l of g.lines) picked[l.installment_id] ??= true
   } catch (e) {
     error.value = projectErrorMessage(e, 'No se pudieron cargar los proyectos')
   } finally {

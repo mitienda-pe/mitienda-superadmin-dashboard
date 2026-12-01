@@ -24,6 +24,19 @@
       </div>
     </div>
 
+    <!-- Viene de Proyectos: cada línea es una cuota -->
+    <div v-if="fromProjects" class="flex items-start gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm">
+      <i class="pi pi-briefcase text-primary mt-0.5"></i>
+      <div class="flex-1">
+        <p class="font-medium text-gray-900">Factura de cuotas de proyectos</p>
+        <p class="text-gray-600 mt-0.5">
+          Al emitir, cada línea queda unida a su cuota y el proyecto la cuenta como facturada. Puedes ajustar el texto
+          o las etiquetas; no cambies el cliente ni la moneda.
+        </p>
+      </div>
+      <router-link to="/billing/projects" class="text-primary hover:underline whitespace-nowrap">Volver a Proyectos</router-link>
+    </div>
+
     <!-- Receptor -->
     <div class="bg-white rounded-xl border border-gray-200 p-5">
       <h2 class="text-base font-semibold text-gray-800 mb-3">A quién se le factura</h2>
@@ -388,6 +401,8 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, watch, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
+import { EMIT_DRAFT_KEY } from '@/api/projects.api'
 import InputText from 'primevue/inputtext'
 import Dropdown from 'primevue/dropdown'
 import SelectButton from 'primevue/selectbutton'
@@ -421,6 +436,8 @@ interface Line {
   quantity: number
   unit_price: number
   tags: Record<number, number | null>
+  /** Cuota del proyecto que factura esta línea (viene de Proyectos). */
+  installment_id?: number | null
 }
 
 const status = ref<PlatformInvoiceStatus | null>(null)
@@ -603,7 +620,8 @@ function payload(): ManualInvoiceInput {
       description: line.description.trim(),
       quantity: Number(line.quantity),
       unit_price: Number(line.unit_price),
-      tags: line.tags
+      tags: line.tags,
+      installment_id: line.installment_id ?? null
     })),
     observations: observations.value.trim(),
     credit_due_date: documentType.value === 1 && onCredit.value ? creditDueDate.value : null,
@@ -665,6 +683,37 @@ function reset() {
   exchangeRate.value = null
   issueDate.value = today
   detractionEnabled.value = false
+  fromProjects.value = false
+}
+
+// --- Borrador que deja Proyectos ---
+const route = useRoute()
+const fromProjects = ref(false)
+
+function applyProjectsDraft() {
+  if (route.query.from !== 'projects') return
+  let draft: { client: ManualInvoiceClient; currency: 'PEN' | 'USD'; lines: { installment_id: number; code: string; description: string; amount: number; tags: Record<number, number> }[] } | null = null
+  try {
+    draft = JSON.parse(sessionStorage.getItem(EMIT_DRAFT_KEY) || 'null')
+    sessionStorage.removeItem(EMIT_DRAFT_KEY)
+  } catch {
+    draft = null
+  }
+  if (!draft?.lines?.length) return
+
+  client.value = draft.client
+  currency.value = draft.currency
+  pricesIncludeTax.value = false
+  documentType.value = draft.client.can_invoice ? 1 : 2
+  lines.value = draft.lines.map(l => {
+    const line: Line = { ...emptyLine(), code: l.code, description: l.description, quantity: 1, unit_price: l.amount, tags: { ...l.tags }, installment_id: l.installment_id }
+    suggestTags(line)
+    return line
+  })
+  // Servicios desde S/ 700 con IGV: detracción del 12 %.
+  const total = draft.lines.reduce((s, l) => s + l.amount, 0) * (1 + IGV)
+  detractionEnabled.value = documentType.value === 1 && draft.currency === 'PEN' && total >= 700
+  fromProjects.value = true
 }
 
 // --- Nuevo cliente ---
@@ -742,5 +791,7 @@ onMounted(async () => {
   } catch {
     concepts.value = []
   }
+
+  applyProjectsDraft()
 })
 </script>

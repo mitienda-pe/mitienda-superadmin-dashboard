@@ -106,6 +106,26 @@
                     v-tooltip.top="i.ready_at ? 'Volver a pendiente' : 'El hito se cumplió: queda por facturar'"
                     @click="toggleReady(i)"
                   />
+                  <Button
+                    v-if="!i.invoice"
+                    icon="pi pi-link"
+                    size="small"
+                    text
+                    severity="secondary"
+                    v-tooltip.top="'Enlazar con una factura ya emitida'"
+                    :aria-label="`Enlazar ${i.line} con una factura`"
+                    @click="openLink(i)"
+                  />
+                  <Button
+                    v-else
+                    icon="pi pi-times-circle"
+                    size="small"
+                    text
+                    severity="secondary"
+                    v-tooltip.top="'Quitar el enlace con la factura (no la anula)'"
+                    :aria-label="`Quitar el enlace de ${i.line}`"
+                    @click="unlink(i)"
+                  />
                   <Button icon="pi pi-pencil" size="small" text severity="secondary" :aria-label="`Editar ${i.line}`" @click="openInstallment(i)" />
                   <Button v-if="!i.invoice" icon="pi pi-trash" size="small" text severity="danger" :aria-label="`Quitar ${i.line}`" @click="removeInstallment(i)" />
                 </td>
@@ -153,6 +173,29 @@
             <InputNumber inputId="edit-store" v-model="edit.tienda_id" :useGrouping="false" class="w-full" />
           </div>
         </div>
+        <div class="rounded-lg bg-gray-50 p-3 space-y-2">
+          <div class="text-sm font-medium text-gray-700">Cómo se facturan sus cuotas</div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs text-gray-600 mb-1" for="edit-code">Código de la línea</label>
+              <InputText id="edit-code" v-model="edit.invoice_code" class="w-full" maxlength="50" placeholder="DesPer, INTEG…" />
+            </div>
+            <div v-for="d in activeDimensions" :key="d.id">
+              <label class="block text-xs text-gray-600 mb-1" :for="`edit-tag-${d.id}`">{{ d.name }}{{ d.is_required ? ' *' : '' }}</label>
+              <Dropdown
+                :inputId="`edit-tag-${d.id}`"
+                v-model="edit.tags[d.id]"
+                :options="d.values.filter(v => v.is_active)"
+                optionLabel="name"
+                optionValue="id"
+                showClear
+                placeholder="—"
+                class="w-full"
+              />
+            </div>
+          </div>
+          <p class="text-xs text-gray-500">Se precargan en la factura; ahí se pueden cambiar.</p>
+        </div>
         <div>
           <label class="block text-sm font-medium text-gray-600 mb-1" for="edit-description">Descripción</label>
           <Textarea id="edit-description" v-model="edit.description" rows="3" class="w-full" />
@@ -194,6 +237,29 @@
         <Button label="Cancelar" text severity="secondary" @click="planning = false" />
         <Button label="Generar" :loading="saving" :disabled="!plan.count || !plan.first_date" @click="savePlan" />
       </template>
+    </Dialog>
+
+    <!-- Enlazar con una línea ya emitida -->
+    <Dialog v-model:visible="linkVisible" :header="`Enlazar «${linkTarget?.line ?? ''}»`" modal :draggable="false" :style="{ width: '44rem' }">
+      <p class="text-sm text-gray-600 mb-3">
+        Líneas de facturas de {{ project?.customer_name }} en {{ project?.currency }} desde 2026, sin otra cuota enlazada.
+        Primero las que se parecen al nombre del proyecto o tienen el mismo monto.
+      </p>
+      <p v-if="linkLoading" class="text-sm text-gray-400"><i class="pi pi-spin pi-spinner mr-2"></i>Buscando…</p>
+      <p v-else-if="!candidates.length" class="text-sm text-gray-500">No hay líneas disponibles.</p>
+      <ul v-else class="divide-y divide-gray-100 border border-gray-200 rounded-lg max-h-96 overflow-y-auto">
+        <li v-for="c in candidates" :key="c.item_id" class="flex items-center gap-3 px-3 py-2 text-sm">
+          <div class="flex-1 min-w-0">
+            <div class="text-gray-900">{{ c.description }}</div>
+            <div class="text-xs text-gray-500">
+              <span class="font-mono">{{ c.invoice_number }}</span> · {{ formatDate(c.issue_date) }}
+              · {{ money(c.net, project?.currency ?? 'PEN') }} sin IGV
+              <span v-if="linkTarget && Math.abs(c.net - linkTarget.amount) < 0.05" class="text-green-700">· mismo monto</span>
+            </div>
+          </div>
+          <Button label="Es esta" size="small" outlined :loading="saving" @click="link(c.item_id)" />
+        </li>
+      </ul>
     </Dialog>
 
     <!-- Cuota o hito -->
@@ -245,9 +311,11 @@ import { useConfirm } from 'primevue/useconfirm'
 import { useAuthStore } from '@/stores/auth.store'
 import {
   getProject, updateProject, deleteProject, generateProjectPlan, addInstallment, updateInstallment, deleteInstallment,
-  markInstallmentReady, projectErrorMessage, money, INSTALLMENT_STATUS, PROJECT_STATUS,
-  type Project, type ProjectInstallment, type ProjectStatus
+  markInstallmentReady, getLinkCandidates, linkInstallment, unlinkInstallment, projectErrorMessage, money,
+  INSTALLMENT_STATUS, PROJECT_STATUS, type Project, type ProjectInstallment, type ProjectStatus, type LinkCandidate
 } from '@/api/projects.api'
+import { getLedgerDimensions } from '@/api/ledger.api'
+import type { LedgerTagDimension } from '@/types/ledger.types'
 
 const route = useRoute()
 const router = useRouter()
@@ -327,21 +395,29 @@ async function run(action: () => Promise<Project>, ok?: string) {
 const editing = ref(false)
 const edit = reactive({
   name: '', status: 'en_curso' as ProjectStatus, currency: 'PEN' as 'PEN' | 'USD', amount: null as number | null,
-  start_date: '', tienda_id: null as number | null, description: '', notes: ''
+  start_date: '', tienda_id: null as number | null, description: '', notes: '',
+  invoice_code: '', tags: {} as Record<number, number | null>
 })
+const dimensions = ref<LedgerTagDimension[]>([])
+const activeDimensions = computed(() => dimensions.value.filter(d => d.is_active))
 function openEdit() {
   const p = project.value!
   Object.assign(edit, {
     name: p.name, status: p.status, currency: p.currency, amount: p.balance.amount, start_date: p.start_date ?? '',
-    tienda_id: p.tienda_id, description: p.description ?? '', notes: p.notes ?? ''
+    tienda_id: p.tienda_id, description: p.description ?? '', notes: p.notes ?? '',
+    invoice_code: p.invoice_code ?? '', tags: { ...p.tags }
   })
   editing.value = true
+  if (!dimensions.value.length) {
+    getLedgerDimensions().then(d => { dimensions.value = d }).catch(() => { dimensions.value = [] })
+  }
 }
 async function saveEdit() {
   const ok = await run(() => updateProject(project.value!.id, {
     name: edit.name.trim(), status: edit.status, currency: edit.currency, amount: edit.amount ?? 0,
     start_date: edit.start_date || null, tienda_id: edit.tienda_id || null,
-    description: edit.description.trim() || null, notes: edit.notes.trim() || null
+    description: edit.description.trim() || null, notes: edit.notes.trim() || null,
+    invoice_code: edit.invoice_code.trim() || null, tags: edit.tags
   }), 'Proyecto guardado')
   if (ok) editing.value = false
 }
@@ -408,6 +484,37 @@ function removeInstallment(i: ProjectInstallment) {
 }
 function toggleReady(i: ProjectInstallment) {
   run(() => markInstallmentReady(i.id, !i.ready_at), i.ready_at ? 'El hito volvió a pendiente' : 'Hito listo para facturar')
+}
+
+// --- Enlazar con facturas ya emitidas ---
+const linkVisible = ref(false)
+const linkTarget = ref<ProjectInstallment | null>(null)
+const candidates = ref<LinkCandidate[]>([])
+const linkLoading = ref(false)
+async function openLink(i: ProjectInstallment) {
+  linkTarget.value = i
+  candidates.value = []
+  linkVisible.value = true
+  linkLoading.value = true
+  try {
+    candidates.value = await getLinkCandidates(i.id)
+  } catch (e) {
+    toast.add({ severity: 'error', summary: projectErrorMessage(e, 'No se pudieron buscar las líneas'), life: 5000 })
+  } finally {
+    linkLoading.value = false
+  }
+}
+async function link(itemId: number) {
+  if (await run(() => linkInstallment(linkTarget.value!.id, itemId), 'Cuota enlazada con su factura')) linkVisible.value = false
+}
+function unlink(i: ProjectInstallment) {
+  confirm.require({
+    header: 'Quitar enlace',
+    message: `«${i.line}» deja de contar como facturada en ${i.invoice?.number}. El comprobante no se toca.`,
+    acceptLabel: 'Quitar enlace',
+    rejectLabel: 'Cancelar',
+    accept: () => run(() => unlinkInstallment(i.id), 'Enlace quitado')
+  })
 }
 
 watch(() => route.params.id, () => { project.value = null; load() }, { immediate: true })

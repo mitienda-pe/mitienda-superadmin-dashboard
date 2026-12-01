@@ -270,6 +270,8 @@ export interface ManualInvoiceLineInput {
   unit_price: number
   /** dimension_id -> value_id. */
   tags: Record<number, number | null>
+  /** Cuota de un proyecto que factura esta línea. */
+  installment_id?: number | null
 }
 
 export interface ManualInvoiceInput {
