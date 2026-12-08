@@ -166,10 +166,23 @@
             <div class="flex justify-between"><span class="text-gray-500">Tasa</span><span>{{ (s.renta.rate * 100).toFixed(1) }} %</span></div>
             <div class="flex justify-between"><span class="text-gray-500">Pago a cuenta</span><span class="tabular-nums">{{ whole(s.renta.tax) }}</span></div>
             <div class="flex items-center justify-between gap-2">
-              <span class="text-gray-500">(−) Saldo a favor de renta</span>
-              <InputNumber v-model="rentaCredit" :min="0" :useGrouping="false" inputClass="w-24 text-right text-sm" @update:modelValue="load" />
+              <span class="text-gray-500">
+                (−) Saldo a favor de renta
+                <span class="block text-xs text-gray-400">
+                  {{ s.renta.credit_auto ? `Disponible ${whole(s.renta.credit)}, arrastrado de meses anteriores` : 'Forzado para este mes' }}
+                </span>
+              </span>
+              <InputNumber
+                v-model="rentaCredit"
+                :min="0"
+                :useGrouping="false"
+                :placeholder="String(whole(s.renta.credit_applied))"
+                inputClass="w-24 text-right text-sm"
+                @update:modelValue="load"
+              />
             </div>
             <div class="flex justify-between font-semibold border-t border-gray-200 pt-1"><span>Renta a pagar</span><span class="tabular-nums">{{ whole(s.renta.to_pay) }}</span></div>
+            <p v-if="s.renta.next_credit" class="text-xs text-gray-500">Pasa al mes siguiente: saldo a favor {{ whole(s.renta.next_credit) }}</p>
             <p class="text-xs text-gray-400">
               Ingresos del año: {{ money(s.renta.income_year_to_date) }} (el 1.5 % aplica sobre 300 UIT: {{ money(s.renta.limit_300_uit) }}).
             </p>

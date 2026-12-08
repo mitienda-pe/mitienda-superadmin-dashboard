@@ -578,7 +578,19 @@ export interface TaxSettlement {
     month_tax: number; previous_igv_credit: number; previous_retention_credit: number
     retentions: number; to_pay: number; next_igv_credit: number; next_retention_credit: number
   }
-  renta: { income: number; rate: number; tax: number; credit: number; to_pay: number; income_year_to_date: number; limit_300_uit: number }
+  renta: {
+    income: number
+    rate: number
+    tax: number
+    /** Saldo a favor disponible en el mes (arrastrado solo, salvo que se fuerce otro). */
+    credit: number
+    credit_applied: number
+    next_credit: number
+    credit_auto: boolean
+    to_pay: number
+    income_year_to_date: number
+    limit_300_uit: number
+  }
   payroll: { essalud: number; fifth: number; onp: number; closed: boolean }
   total: number
   sunat: TaxPaymentsOfPeriod
