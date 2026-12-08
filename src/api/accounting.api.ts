@@ -604,6 +604,9 @@ export interface TaxPayment {
   paid_at: string
   bank: string | null
   amount: number
+  /** A qué tributo va: puesto a mano o deducido por monto (`tax_inferred`). */
+  tax: TaxKind | 'otro' | null
+  tax_inferred: boolean
   movement: { id: number; account_name: string; op_date: string; amount: number; reconciled: boolean } | null
 }
 
@@ -611,6 +614,8 @@ export interface TaxPayment {
 export interface TaxPaymentsOfPeriod {
   payments: TaxPayment[]
   paid: number
+  taxes: Record<TaxKind, TaxOfMonth> | null
+  igv_deferred: boolean
   installments: TaxPayment[]
   declarations: TaxPayment[]
   imported_until: string | null
@@ -659,6 +664,21 @@ export async function importLoanSchedule(file: File, name: string, number: strin
   return res.data
 }
 
+export type TaxStatus = 'pagado' | 'fraccionado' | 'pendiente' | 'por_vencer'
+export type TaxKind = 'igv' | 'renta' | 'planilla'
+
+/** Un tributo de un mes: lo debido según el cálculo frente a las boletas asignadas a él. */
+export interface TaxOfMonth {
+  due: number
+  paid: number
+  fractioned: number
+  balance: number
+  due_date: string
+  /** IGV con IGV Justo: vence tres meses después. */
+  deferred: boolean
+  status: TaxStatus
+}
+
 export interface TaxMonth {
   period: string
   total: number
@@ -667,7 +687,10 @@ export interface TaxMonth {
   fractioned_name: string | null
   balance: number
   due_date: string
-  status: 'pagado' | 'fraccionado' | 'pendiente' | 'por_vencer'
+  status: TaxStatus
+  taxes: Record<TaxKind, TaxOfMonth>
+  /** Boletas del mes que no se pudieron asignar a ningún tributo. */
+  unassigned: number
 }
 
 export interface TaxOverview {
@@ -676,6 +699,7 @@ export interface TaxOverview {
   debt: {
     overdue: number
     upcoming: number
+    by_tax: Record<TaxKind, { overdue: number; upcoming: number }>
     installments: number
     installments_remaining: number
     /** Cuotas vencidas sin boleta (ya están dentro de installments). */
@@ -713,6 +737,18 @@ export async function importTaxPayments(file: File, execute: boolean) {
 export async function getTaxSettlement(period: string, rentaCredit = 0) {
   const res = await api.get<{ data: TaxSettlement }>(`${BASE}/tax-settlement`, { params: { period, renta_credit: rentaCredit || undefined } })
   return res.data.data
+}
+
+/** A qué tributo va una boleta; `null` la devuelve a la asignación automática. */
+export async function setTaxPaymentTax(id: number, tax: TaxKind | 'otro' | null) {
+  const res = await api.put<{ message: string }>(`${BASE}/tax-payments/${id}`, { tax })
+  return res.data
+}
+
+/** Marca si el IGV del mes se acogió a IGV Justo (vence tres meses después). */
+export async function setTaxPeriod(period: string, igvDeferred: boolean) {
+  const res = await api.put<{ message: string }>(`${BASE}/tax-periods/${period}`, { igv_deferred: igvDeferred })
+  return res.data
 }
 
 export async function getTaxRetentions(period: string) {

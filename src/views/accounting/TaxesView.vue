@@ -87,6 +87,35 @@
           </div>
         </div>
       </div>
+      <table class="w-full text-sm mt-3">
+        <thead>
+          <tr class="text-xs text-gray-500 border-b border-gray-200">
+            <th class="py-1.5 text-left font-medium">Tributo</th>
+            <th class="py-1.5 text-right font-medium">Vencido sin pagar</th>
+            <th class="py-1.5 text-right font-medium">Por vencer</th>
+            <th class="py-1.5 text-left font-medium pl-4">Meses con saldo</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-100">
+          <tr v-for="t in TAX_ROWS" :key="t.key">
+            <td class="py-1.5 text-gray-700">{{ t.label }}</td>
+            <td class="py-1.5 text-right tabular-nums" :class="overview.debt.by_tax[t.key].overdue > 0 ? 'text-amber-800 font-medium' : 'text-gray-400'">
+              {{ whole(overview.debt.by_tax[t.key].overdue) }}
+            </td>
+            <td class="py-1.5 text-right tabular-nums" :class="overview.debt.by_tax[t.key].upcoming > 0 ? '' : 'text-gray-400'">
+              {{ whole(overview.debt.by_tax[t.key].upcoming) }}
+            </td>
+            <td class="py-1.5 pl-4 text-xs text-gray-500">
+              <span v-if="!openMonths(t.key).length">—</span>
+              <span v-for="(m, k) in openMonths(t.key)" :key="m.period">
+                {{ k ? ' · ' : '' }}<button type="button" class="hover:underline" :class="m.taxes[t.key].status === 'pendiente' ? 'text-amber-800' : ''" @click="pick(m.period)">
+                  {{ shortMonth(m.period) }} {{ whole(m.taxes[t.key].balance) }}</button>
+                <span v-if="m.taxes[t.key].status === 'por_vencer'"> (vence {{ formatDate(m.taxes[t.key].due_date) }}{{ m.taxes[t.key].deferred ? ', IGV Justo' : '' }})</span>
+              </span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
       <p class="text-xs text-gray-400 mt-2">
         Es el cálculo del sistema frente a lo pagado según las constancias de SUNAT, no la deuda oficial: confírmala en SOL
         (Consulta de deuda tributaria). El saldo de los fraccionamientos sale de sus cronogramas, dando por pagadas las cuotas ya vencidas.
@@ -245,21 +274,64 @@
               </span>
               <span v-else class="text-xs text-amber-700">sin cargo en el banco (¿falta importar el extracto?)</span>
             </td>
+            <td class="py-1.5 pl-3">
+              <Dropdown
+                v-if="authStore.canWrite('accounting')"
+                :modelValue="p.tax_inferred ? AUTO : p.tax"
+                :options="taxOptions(p)"
+                optionLabel="label"
+                optionValue="value"
+                class="w-48 text-xs"
+                inputClass="text-xs py-1"
+                @update:modelValue="(v: string) => changeTax(p, v)"
+              />
+              <span v-else class="text-xs text-gray-500">{{ TAX_LABELS[p.tax ?? 'otro'] }}</span>
+            </td>
             <td class="py-1.5 text-right tabular-nums">{{ money(p.amount) }}</td>
           </tr>
           <tr class="font-semibold text-gray-900 border-t-2 border-gray-200">
-            <td class="py-2" colspan="3">Pagado</td>
+            <td class="py-2" colspan="4">Pagado</td>
             <td class="py-2 text-right tabular-nums">{{ money(sunat.paid) }}</td>
           </tr>
         </tbody>
       </table>
 
-      <div class="mt-3 flex flex-wrap justify-between gap-2 text-sm rounded-lg px-3 py-2" :class="balanceClass">
-        <span>{{ balance > 0 ? 'Falta pagar, según el cálculo' : balance < 0 ? 'Pagado de más (intereses o el cálculo no cuadra con lo declarado)' : 'Pagado completo' }}</span>
-        <span class="tabular-nums font-semibold">{{ whole(Math.abs(balance)) }}</span>
-      </div>
+      <table v-if="sunat.taxes" class="w-full text-sm mt-4">
+        <thead>
+          <tr class="text-xs text-gray-500 border-b border-gray-200">
+            <th class="py-1.5 text-left font-medium">Tributo</th>
+            <th class="py-1.5 text-right font-medium">Calculado</th>
+            <th class="py-1.5 text-right font-medium">Pagado</th>
+            <th class="py-1.5 text-right font-medium">Saldo</th>
+            <th class="py-1.5 text-left font-medium pl-4">Vence</th>
+            <th class="py-1.5 text-left font-medium">Estado</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-100">
+          <tr v-for="t in TAX_ROWS" :key="t.key">
+            <td class="py-1.5 text-gray-700">
+              {{ t.label }}
+              <label v-if="t.key === 'igv'" class="ml-2 inline-flex items-center gap-1 text-xs text-gray-500" v-tooltip.top="'Ley 30524: el IGV del mes se paga tres meses después'">
+                <Checkbox :modelValue="sunat.igv_deferred" binary :disabled="!authStore.canWrite('accounting')" @update:modelValue="(v: boolean) => changeDeferred(v)" />
+                IGV Justo
+              </label>
+            </td>
+            <td class="py-1.5 text-right tabular-nums">{{ whole(sunat.taxes[t.key].due) }}</td>
+            <td class="py-1.5 text-right tabular-nums">
+              {{ whole(sunat.taxes[t.key].paid) }}
+              <span v-if="sunat.taxes[t.key].fractioned" class="block text-xs text-gray-400">+ fraccionado {{ whole(sunat.taxes[t.key].fractioned) }}</span>
+            </td>
+            <td class="py-1.5 text-right tabular-nums font-medium">{{ whole(sunat.taxes[t.key].balance) }}</td>
+            <td class="py-1.5 pl-4 whitespace-nowrap text-gray-600">{{ sunat.taxes[t.key].balance > 0 ? formatDate(sunat.taxes[t.key].due_date) : '—' }}</td>
+            <td class="py-1.5"><span class="text-xs rounded px-1.5 py-0.5" :class="STATUS_CLASS[sunat.taxes[t.key].status]">{{ STATUS_LABEL[sunat.taxes[t.key].status] }}</span></td>
+          </tr>
+        </tbody>
+      </table>
       <p class="text-xs text-gray-400 mt-1">
-        Total calculado {{ whole(s.total) }} menos lo pagado. Si se fraccionó, la deuda pasa a Flujo de caja como préstamo de SUNAT y aquí queda "por pagar".
+        SUNAT no dice a qué tributo va cada boleta: se deduce por monto (marcadas "auto") y se puede corregir arriba.
+        Una boleta pagada tarde trae intereses, por eso puede pasar un poco de lo calculado.
+        Si se fraccionó, la deuda pasa a Flujo de caja como préstamo de SUNAT.
+        <span v-if="unassignedPaid > 0" class="text-amber-700">Hay {{ whole(unassignedPaid) }} en boletas sin asignar: no restan de ningún tributo.</span>
       </p>
 
       <div v-if="sunat.installments.length" class="mt-3 text-xs text-gray-500">
@@ -450,13 +522,16 @@ import InputNumber from 'primevue/inputnumber'
 import Textarea from 'primevue/textarea'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
+import Dropdown from 'primevue/dropdown'
+import Checkbox from 'primevue/checkbox'
 import { useToast } from 'primevue/usetoast'
 import SectionTabs from '@/components/layout/SectionTabs.vue'
 import { ACCOUNTING_TABS } from '@/config/sections.config'
 import { useAuthStore } from '@/stores/auth.store'
 import {
   getTaxSettlement, getTaxRetentions, createTaxRetention, deleteTaxRetention, importTaxPayments, getTaxOverview, accountingErrorMessage,
-  importLoanSchedule,
+  importLoanSchedule, setTaxPaymentTax, setTaxPeriod,
+  type TaxKind, type TaxStatus,
   type TaxSettlement, type TaxRetention, type TaxPayment, type TaxPaymentsImport, type TaxOverview, type TaxMonth, type LoanScheduleImport
 } from '@/api/accounting.api'
 
@@ -476,8 +551,54 @@ const error = ref<string | null>(null)
 const s = computed(() => settlement.value as TaxSettlement)
 const sunat = computed(() => s.value.sunat)
 const periodLabel = computed(() => `${period.value.slice(5)}/${period.value.slice(0, 4)}`)
-const balance = computed(() => Math.round(s.value.total - sunat.value.paid))
-const balanceClass = computed(() => balance.value > 0 ? 'bg-amber-50 text-amber-800' : balance.value < 0 ? 'bg-gray-50 text-gray-700' : 'bg-green-50 text-green-800')
+
+// --- IGV, renta y planilla por separado ---
+const TAX_ROWS: { key: TaxKind; label: string }[] = [
+  { key: 'igv', label: 'IGV' },
+  { key: 'renta', label: 'Renta' },
+  { key: 'planilla', label: 'Planilla (EsSalud, quinta, ONP)' }
+]
+const TAX_LABELS: Record<TaxKind | 'otro', string> = { igv: 'IGV', renta: 'Renta', planilla: 'Planilla', otro: 'Sin asignar' }
+const STATUS_LABEL: Record<TaxStatus, string> = { pagado: 'Pagado', fraccionado: 'Fraccionado', pendiente: 'Vencido', por_vencer: 'Por vencer' }
+const STATUS_CLASS: Record<TaxStatus, string> = {
+  pagado: 'bg-green-50 text-green-800',
+  fraccionado: 'bg-gray-100 text-gray-700',
+  pendiente: 'bg-amber-50 text-amber-800',
+  por_vencer: 'bg-gray-50 text-gray-600'
+}
+const AUTO = '__auto'
+function taxOptions(p: TaxPayment) {
+  return [
+    { value: AUTO, label: `Auto: ${TAX_LABELS[(p.tax_inferred ? p.tax : null) ?? 'otro']}` },
+    ...(['igv', 'renta', 'planilla', 'otro'] as const).map(value => ({ value, label: TAX_LABELS[value] }))
+  ]
+}
+const unassignedPaid = computed(() => sunat.value.payments.filter(p => p.tax === 'otro').reduce((t, p) => t + p.amount, 0))
+function openMonths(tax: TaxKind) {
+  return (overview.value?.months ?? []).filter(m => m.taxes?.[tax] && m.taxes[tax].balance > 0)
+}
+
+async function changeTax(p: TaxPayment, value: string) {
+  try {
+    const res = await setTaxPaymentTax(p.id, value === AUTO ? null : value as TaxKind | 'otro')
+    toast.add({ severity: 'success', summary: res.message, life: 2500 })
+    load()
+    loadOverview(true)
+  } catch (e) {
+    toast.add({ severity: 'error', summary: 'No se pudo asignar', detail: accountingErrorMessage(e), life: 6000 })
+  }
+}
+
+async function changeDeferred(value: boolean) {
+  try {
+    const res = await setTaxPeriod(period.value, value)
+    toast.add({ severity: 'success', summary: res.message, life: 2500 })
+    load()
+    loadOverview(true)
+  } catch (e) {
+    toast.add({ severity: 'error', summary: 'No se pudo guardar', detail: accountingErrorMessage(e), life: 6000 })
+  }
+}
 
 // --- El año y la deuda ---
 const overview = ref<TaxOverview | null>(null)
@@ -495,9 +616,9 @@ const yearMonths = computed(() =>
     const found = overview.value?.months.find(m => m.period === key)
     let hint = 'Sin datos'
     if (found) {
-      hint = `Calculado ${whole(found.total)} · pagado ${whole(found.paid)}`
-        + (found.fractioned ? ` · fraccionado ${whole(found.fractioned)}` : '')
-        + (found.balance ? ` · falta ${whole(found.balance)}` : '')
+      hint = found.taxes
+        ? TAX_ROWS.map(t => `${TAX_LABELS[t.key]}: ${found.taxes[t.key].balance ? `falta ${whole(found.taxes[t.key].balance)}` : 'al día'}`).join(' · ')
+        : `Calculado ${whole(found.total)} · pagado ${whole(found.paid)}`
     }
     return { period: key, label, status: found?.status, icon: found ? STATUS_ICON[found.status] : '', hint }
   })
