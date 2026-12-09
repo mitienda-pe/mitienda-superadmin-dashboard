@@ -68,6 +68,15 @@
         </label>
 
         <Button icon="pi pi-refresh" severity="secondary" outlined :loading="isLoading" @click="load" v-tooltip="'Actualizar'" />
+        <Button
+          label="Exportar Excel"
+          icon="pi pi-file-excel"
+          severity="secondary"
+          outlined
+          :disabled="isLoading || visibleRows.length === 0"
+          v-tooltip="'Exporta los registros visibles con los filtros actuales'"
+          @click="exportExcel"
+        />
       </div>
     </div>
 
@@ -178,6 +187,8 @@ import ProgressSpinner from 'primevue/progressspinner'
 import { useToast } from 'primevue/usetoast'
 import PipelineSubNav from '@/components/pipeline/PipelineSubNav.vue'
 import { getUnverifiedSignups } from '@/api/pipeline.api'
+import { whatsappLink as buildWhatsappLink } from '@/utils/contact'
+import { downloadXlsx, type XlsxColumn } from '@/utils/xlsx'
 import {
   UNVERIFIED_REASON_LABELS,
   UNVERIFIED_SOURCE_LABELS,
@@ -272,21 +283,29 @@ function formatDateTime(value: string): string {
   return d.toLocaleString('es-PE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
-// Prefijo internacional por país de la tienda de origen. Los teléfonos que
-// guarda la landing son locales (9 dígitos en PE); los de WhatsApp ya traen +.
-const COUNTRY_PREFIX: Record<string, string> = { PE: '51', EC: '593', CO: '57', CR: '506' }
-
 function whatsappLink(row: UnverifiedSignup): string | null {
-  const raw = row.phone ?? ''
-  let digits = raw.replace(/\D/g, '')
-  if (digits.length < 8) return null
-  if (!raw.trim().startsWith('+')) {
-    const prefix = COUNTRY_PREFIX[row.country ?? 'PE'] ?? '51'
-    if (!digits.startsWith(prefix) || digits.length <= 10) {
-      digits = prefix + digits.replace(/^0+/, '')
-    }
-  }
-  return `https://wa.me/${digits}`
+  return buildWhatsappLink(row.phone, row.country)
+}
+
+function exportExcel() {
+  const columns: XlsxColumn<UnverifiedSignup>[] = [
+    { header: 'Nombre', value: r => r.name, width: 28 },
+    { header: 'Correo', value: r => r.email, width: 32 },
+    { header: 'Correo sugerido', value: r => r.typo_suggestion, width: 28 },
+    { header: 'Teléfono', value: r => r.phone, width: 16 },
+    { header: 'WhatsApp', value: r => whatsappLink(r), width: 26 },
+    { header: 'País', value: r => r.country, width: 8 },
+    { header: 'Canal', value: r => (r.channel === 'whatsapp' ? 'WhatsApp' : 'Correo'), width: 12 },
+    { header: 'Origen', value: r => sourceLabel(r), width: 24 },
+    { header: 'Qué pasó', value: r => UNVERIFIED_REASON_LABELS[r.reason], width: 28 },
+    { header: 'Envíos', value: r => r.sessions, width: 10 },
+    { header: 'Intentos', value: r => r.attempts, width: 10 },
+    { header: 'Primer intento', value: r => r.first_at, width: 20 },
+    { header: 'Último intento', value: r => r.last_at, width: 20 },
+    { header: 'Ya tiene cuenta', value: r => (r.has_account ? 'Sí' : 'No'), width: 14 },
+    { header: 'Sospechoso', value: r => (r.suspicious ? 'Sí' : 'No'), width: 12 },
+  ]
+  downloadXlsx(`sin-verificar_${isoDate(new Date())}`, columns, visibleRows.value, 'Sin verificar')
 }
 
 async function copyContact(row: UnverifiedSignup) {

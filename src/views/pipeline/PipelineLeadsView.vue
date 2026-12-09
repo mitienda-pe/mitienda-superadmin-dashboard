@@ -90,6 +90,17 @@
           @click="store.resetFilters()"
           v-tooltip="'Limpiar filtros'"
         />
+
+        <Button
+          label="Exportar Excel"
+          icon="pi pi-file-excel"
+          severity="secondary"
+          outlined
+          :loading="exporting"
+          :disabled="store.isLoading || store.meta.total === 0"
+          v-tooltip="'Exporta todos los leads de los filtros actuales (no solo esta página)'"
+          @click="exportExcel"
+        />
       </div>
     </div>
 
@@ -144,6 +155,7 @@
                 Revenue <i v-if="store.filters.sort === 'total_revenue'" :class="sortIcon" class="text-xs ml-0.5"></i>
               </th>
               <th class="text-center text-xs font-medium text-gray-500 uppercase tracking-wider px-4 py-3">Setup</th>
+              <th class="text-right text-xs font-medium text-gray-500 uppercase tracking-wider px-4 py-3">Contactar</th>
               <th class="text-center text-xs font-medium text-gray-500 uppercase tracking-wider px-4 py-3 w-12"></th>
             </tr>
           </thead>
@@ -242,6 +254,31 @@
                 </div>
               </td>
 
+              <!-- Contact -->
+              <td class="px-4 py-3" @click.stop>
+                <div class="flex items-center justify-end gap-1">
+                  <a
+                    v-if="whatsappLink(lead.whatsapp)"
+                    :href="whatsappLink(lead.whatsapp)!"
+                    target="_blank"
+                    rel="noopener"
+                    class="p-button p-button-text p-button-sm p-button-rounded"
+                    v-tooltip="`Escribir por WhatsApp (${lead.whatsapp})`"
+                  >
+                    <i class="pi pi-whatsapp text-green-600"></i>
+                  </a>
+                  <a
+                    v-if="leadEmail(lead)"
+                    :href="`mailto:${leadEmail(lead)}`"
+                    class="p-button p-button-text p-button-sm p-button-rounded"
+                    v-tooltip="`Escribir a ${leadEmail(lead)}`"
+                  >
+                    <i class="pi pi-envelope text-primary"></i>
+                  </a>
+                  <span v-if="!whatsappLink(lead.whatsapp) && !leadEmail(lead)" class="text-xs text-gray-300">—</span>
+                </div>
+              </td>
+
               <!-- Actions -->
               <td class="px-4 py-3 text-center" @click.stop>
                 <Button
@@ -309,8 +346,11 @@ import ProgressSpinner from 'primevue/progressspinner'
 import Menu from 'primevue/menu'
 import { useToast } from 'primevue/usetoast'
 import { updateStoreFlag } from '@/api/stores.api'
+import { getLeads } from '@/api/pipeline.api'
 import type { PipelineLead } from '@/types/pipeline.types'
 import type { StoreFlag } from '@/types/store.types'
+import { whatsappLink } from '@/utils/contact'
+import { downloadXlsx, type XlsxColumn } from '@/utils/xlsx'
 
 const router = useRouter()
 const store = usePipelineStore()
@@ -453,6 +493,63 @@ async function applyFlag(flag: StoreFlag) {
     }
   } catch {
     toast.add({ severity: 'error', summary: 'Error', detail: 'No se pudo actualizar el flag', life: 5000 })
+  }
+}
+
+// Correo del dueño primero (es la persona); si no hay, el de la tienda.
+function leadEmail(lead: PipelineLead): string | null {
+  return lead.owner_email || lead.email || null
+}
+
+const stageLabels = Object.fromEntries(PIPELINE_STAGES.map(s => [s.value, s.label])) as Record<string, string>
+
+// El endpoint pagina a máx. 100; se recorren todas las páginas con los mismos
+// filtros y orden que la tabla.
+const exporting = ref(false)
+async function exportExcel() {
+  exporting.value = true
+  try {
+    const all: PipelineLead[] = []
+    let page = 1
+    let totalPages = 1
+    do {
+      const res = await getLeads({ ...store.filters, page, per_page: 100 })
+      all.push(...res.data)
+      totalPages = res.meta.total_pages
+      page++
+    } while (page <= totalPages)
+
+    const yesNo = (v: number) => (v ? 'Sí' : 'No')
+    const columns: XlsxColumn<PipelineLead>[] = [
+      { header: 'ID', value: l => l.id, width: 8 },
+      { header: 'Tienda', value: l => l.name, width: 30 },
+      { header: 'Slug', value: l => l.slug, width: 22 },
+      { header: 'Dueño', value: l => l.owner_name, width: 26 },
+      { header: 'Correo dueño', value: l => l.owner_email, width: 30 },
+      { header: 'Correo tienda', value: l => l.email, width: 30 },
+      { header: 'WhatsApp', value: l => l.whatsapp, width: 16 },
+      { header: 'Enlace WhatsApp', value: l => whatsappLink(l.whatsapp), width: 26 },
+      { header: 'Score', value: l => l.readiness_score, width: 8 },
+      { header: 'Etapa', value: l => stageLabels[l.pipeline_stage] ?? l.pipeline_stage, width: 16 },
+      { header: 'Inicio trial', value: l => l.trial_start, width: 12 },
+      { header: 'Fin trial', value: l => l.trial_end, width: 12 },
+      { header: 'Días restantes', value: l => calcDaysRemaining(l.trial_end), width: 10 },
+      { header: 'Productos publicados', value: l => l.published_product_count, width: 12 },
+      { header: 'Pasarela', value: l => yesNo(l.has_gateway), width: 10 },
+      { header: 'Ventas pagadas', value: l => l.paid_orders, width: 10 },
+      { header: 'Revenue', value: l => l.total_revenue, width: 12 },
+      { header: 'Logo', value: l => yesNo(l.has_logo), width: 8 },
+      { header: 'Envío', value: l => yesNo(l.has_shipping_config), width: 8 },
+      { header: 'Dominio', value: l => yesNo(l.has_custom_domain), width: 9 },
+      { header: 'Tags', value: l => (l.tags ?? []).join(', '), width: 24 },
+    ]
+    const today = new Date().toISOString().slice(0, 10)
+    downloadXlsx(`leads_${today}`, columns, all, 'Leads')
+    toast.add({ severity: 'success', summary: 'Exportado', detail: `${all.length} leads`, life: 3000 })
+  } catch {
+    toast.add({ severity: 'error', summary: 'Error', detail: 'No se pudo exportar los leads', life: 5000 })
+  } finally {
+    exporting.value = false
   }
 }
 
