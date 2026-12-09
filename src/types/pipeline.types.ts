@@ -88,6 +88,7 @@ export interface PipelineLeadFilters {
   stage: PipelineStage | ''
   score_min: number | null
   score_max: number | null
+  trial: 'active' | 'expired' | ''
   sort: string
   order: 'ASC' | 'DESC'
   page: number

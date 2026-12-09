@@ -64,6 +64,18 @@
           @change="applyScoreRange"
         />
 
+        <!-- Trial status -->
+        <Dropdown
+          v-model="store.filters.trial"
+          :options="trialOptions"
+          optionLabel="label"
+          optionValue="value"
+          placeholder="Trial"
+          class="w-36"
+          showClear
+          @change="applyFilters"
+        />
+
         <!-- Sort -->
         <Dropdown
           v-model="store.filters.sort"
@@ -374,6 +386,11 @@ const scoreRangeOptions = [
   { label: '40-69 (WARM)', value: '40-69' },
   { label: '15-39 (NURTURE)', value: '15-39' },
   { label: '0-14 (INACTIVE)', value: '0-14' },
+]
+
+const trialOptions = [
+  { label: 'Vigentes', value: 'active' },
+  { label: 'Expirados', value: 'expired' },
 ]
 
 const sortOptions = [

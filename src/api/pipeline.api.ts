@@ -19,6 +19,7 @@ export async function getLeads(filters: Partial<PipelineLeadFilters> = {}) {
   if (filters.stage) params.stage = filters.stage
   if (filters.score_min != null) params.score_min = filters.score_min
   if (filters.score_max != null) params.score_max = filters.score_max
+  if (filters.trial) params.trial = filters.trial
   if (filters.sort) params.sort = filters.sort
   if (filters.order) params.order = filters.order
   if (filters.page) params.page = filters.page
