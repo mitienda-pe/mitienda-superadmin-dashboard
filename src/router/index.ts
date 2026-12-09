@@ -123,6 +123,11 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/pipeline/PipelineLeadsView.vue')
       },
       {
+        path: 'kanban',
+        name: 'PipelineKanban',
+        component: () => import('@/views/pipeline/PipelineKanbanView.vue')
+      },
+      {
         path: 'unverified',
         name: 'PipelineUnverified',
         component: () => import('@/views/pipeline/PipelineUnverifiedView.vue')
