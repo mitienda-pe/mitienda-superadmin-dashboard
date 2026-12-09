@@ -14,3 +14,25 @@ export function whatsappLink(phone: string | null | undefined, country?: string 
   }
   return `https://wa.me/${digits}`
 }
+
+interface LeadContactFields {
+  owner_phone?: string | null
+  whatsapp?: string | null
+  owner_email?: string | null
+  email?: string | null
+}
+
+// Para leads del pipeline: primero el dueño (la persona que se registró), luego
+// los datos de la tienda. El teléfono del alta lo tienen casi todos; el
+// WhatsApp de la tienda, pocos.
+export function leadPhone(lead: LeadContactFields): string | null {
+  return lead.owner_phone?.trim() || lead.whatsapp?.trim() || null
+}
+
+export function leadEmail(lead: LeadContactFields): string | null {
+  return lead.owner_email?.trim() || lead.email?.trim() || null
+}
+
+export function leadWhatsappLink(lead: LeadContactFields): string | null {
+  return whatsappLink(lead.owner_phone) ?? whatsappLink(lead.whatsapp)
+}

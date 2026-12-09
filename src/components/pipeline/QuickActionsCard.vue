@@ -27,25 +27,6 @@
         <i class="pi pi-copy text-gray-400"></i>
         {{ copied ? 'Copiado!' : 'Copiar URL' }}
       </button>
-
-      <a
-        v-if="lead.whatsapp"
-        :href="`https://wa.me/${lead.whatsapp.replace(/\D/g, '')}`"
-        target="_blank"
-        class="flex items-center gap-2.5 p-2.5 rounded-lg hover:bg-green-50 transition-colors text-sm text-green-700"
-      >
-        <i class="pi pi-whatsapp text-green-500"></i>
-        Contactar por WhatsApp
-      </a>
-
-      <a
-        v-if="lead.email"
-        :href="`mailto:${lead.email}`"
-        class="flex items-center gap-2.5 p-2.5 rounded-lg hover:bg-gray-50 transition-colors text-sm text-gray-700"
-      >
-        <i class="pi pi-envelope text-gray-400"></i>
-        Enviar email
-      </a>
     </div>
   </div>
 </template>

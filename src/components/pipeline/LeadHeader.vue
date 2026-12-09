@@ -11,20 +11,42 @@
       </div>
     </div>
 
-    <!-- Owner info -->
-    <div v-if="lead.owner_name" class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-600 mb-4">
-      <span class="flex items-center gap-1.5">
-        <i class="pi pi-user text-xs text-gray-400"></i>
-        {{ lead.owner_name }}
-      </span>
-      <span v-if="lead.email" class="flex items-center gap-1.5">
-        <i class="pi pi-envelope text-xs text-gray-400"></i>
-        {{ lead.email }}
-      </span>
-      <span v-if="lead.whatsapp" class="flex items-center gap-1.5">
-        <i class="pi pi-whatsapp text-xs text-gray-400"></i>
-        {{ lead.whatsapp }}
-      </span>
+    <!-- Owner info + contacto -->
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-600">
+        <span v-if="lead.owner_name" class="flex items-center gap-1.5">
+          <i class="pi pi-user text-xs text-gray-400"></i>
+          {{ lead.owner_name }}
+        </span>
+        <span v-if="email" class="flex items-center gap-1.5">
+          <i class="pi pi-envelope text-xs text-gray-400"></i>
+          {{ email }}
+        </span>
+        <span v-if="phone" class="flex items-center gap-1.5">
+          <i class="pi pi-phone text-xs text-gray-400"></i>
+          {{ phone }}
+        </span>
+      </div>
+      <div class="flex items-center gap-2">
+        <a
+          v-if="waLink"
+          :href="waLink"
+          target="_blank"
+          rel="noopener"
+          class="p-button p-button-sm p-button-success"
+        >
+          <i class="pi pi-whatsapp mr-1.5"></i>
+          WhatsApp
+        </a>
+        <a
+          v-if="email"
+          :href="`mailto:${email}`"
+          class="p-button p-button-sm p-button-outlined"
+        >
+          <i class="pi pi-envelope mr-1.5"></i>
+          Email
+        </a>
+      </div>
     </div>
 
     <!-- Key metrics -->
@@ -59,11 +81,17 @@
 import type { PipelineLeadDetail } from '@/types/pipeline.types'
 import ReadinessScoreBadge from './ReadinessScoreBadge.vue'
 import PipelineStageBadge from './PipelineStageBadge.vue'
+import { computed } from 'vue'
 import { useFormatters } from '@/composables/useFormatters'
+import { leadEmail, leadPhone, leadWhatsappLink } from '@/utils/contact'
 
-defineProps<{
+const props = defineProps<{
   lead: PipelineLeadDetail
 }>()
 
 const { formatCurrency } = useFormatters()
+
+const email = computed(() => leadEmail(props.lead))
+const phone = computed(() => leadPhone(props.lead))
+const waLink = computed(() => leadWhatsappLink(props.lead))
 </script>

@@ -19,6 +19,7 @@ export interface PipelineLead {
   whatsapp: string | null
   owner_name: string | null
   owner_email: string | null
+  owner_phone: string | null
   trial_start: string
   trial_end: string
   days_remaining: number
@@ -64,7 +65,6 @@ export interface PipelineFollowUp {
 }
 
 export interface PipelineLeadDetail extends PipelineLead {
-  owner_phone: string | null
   store_created_at: string
   product_count: number
   total_orders: number

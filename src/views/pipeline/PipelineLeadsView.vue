@@ -270,12 +270,12 @@
               <td class="px-4 py-3" @click.stop>
                 <div class="flex items-center justify-end gap-1">
                   <a
-                    v-if="whatsappLink(lead.whatsapp)"
-                    :href="whatsappLink(lead.whatsapp)!"
+                    v-if="leadWhatsappLink(lead)"
+                    :href="leadWhatsappLink(lead)!"
                     target="_blank"
                     rel="noopener"
                     class="p-button p-button-text p-button-sm p-button-rounded"
-                    v-tooltip="`Escribir por WhatsApp (${lead.whatsapp})`"
+                    v-tooltip="`Escribir por WhatsApp (${leadPhone(lead)})`"
                   >
                     <i class="pi pi-whatsapp text-green-600"></i>
                   </a>
@@ -287,7 +287,7 @@
                   >
                     <i class="pi pi-envelope text-primary"></i>
                   </a>
-                  <span v-if="!whatsappLink(lead.whatsapp) && !leadEmail(lead)" class="text-xs text-gray-300">—</span>
+                  <span v-if="!leadWhatsappLink(lead) && !leadEmail(lead)" class="text-xs text-gray-300">—</span>
                 </div>
               </td>
 
@@ -361,7 +361,7 @@ import { updateStoreFlag } from '@/api/stores.api'
 import { getLeads } from '@/api/pipeline.api'
 import type { PipelineLead } from '@/types/pipeline.types'
 import type { StoreFlag } from '@/types/store.types'
-import { whatsappLink } from '@/utils/contact'
+import { leadEmail, leadPhone, leadWhatsappLink } from '@/utils/contact'
 import { downloadXlsx, type XlsxColumn } from '@/utils/xlsx'
 
 const router = useRouter()
@@ -513,11 +513,6 @@ async function applyFlag(flag: StoreFlag) {
   }
 }
 
-// Correo del dueño primero (es la persona); si no hay, el de la tienda.
-function leadEmail(lead: PipelineLead): string | null {
-  return lead.owner_email || lead.email || null
-}
-
 const stageLabels = Object.fromEntries(PIPELINE_STAGES.map(s => [s.value, s.label])) as Record<string, string>
 
 // El endpoint pagina a máx. 100; se recorren todas las páginas con los mismos
@@ -544,8 +539,9 @@ async function exportExcel() {
       { header: 'Dueño', value: l => l.owner_name, width: 26 },
       { header: 'Correo dueño', value: l => l.owner_email, width: 30 },
       { header: 'Correo tienda', value: l => l.email, width: 30 },
-      { header: 'WhatsApp', value: l => l.whatsapp, width: 16 },
-      { header: 'Enlace WhatsApp', value: l => whatsappLink(l.whatsapp), width: 26 },
+      { header: 'Teléfono dueño', value: l => l.owner_phone, width: 16 },
+      { header: 'WhatsApp tienda', value: l => l.whatsapp, width: 16 },
+      { header: 'Enlace WhatsApp', value: l => leadWhatsappLink(l), width: 26 },
       { header: 'Score', value: l => l.readiness_score, width: 8 },
       { header: 'Etapa', value: l => stageLabels[l.pipeline_stage] ?? l.pipeline_stage, width: 16 },
       { header: 'Inicio trial', value: l => l.trial_start, width: 12 },
