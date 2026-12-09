@@ -4,7 +4,8 @@
       <div>
         <h1 class="text-2xl font-bold text-gray-900">Libro de Reclamaciones</h1>
         <p class="text-sm text-gray-500 mt-1">
-          Reclamos y quejas registrados desde el landing page de la plataforma.
+          Reclamos y quejas registrados en el libro de MiTienda (mitienda.pe/libro-de-reclamaciones).
+          Los reclamos a cada tienda los ve y responde el comerciante en su panel.
         </p>
       </div>
     </div>
@@ -62,7 +63,7 @@
         <i class="pi pi-search" />
         <InputText
           v-model="searchInput"
-          placeholder="Buscar por código, nombre, email, documento o tienda..."
+          placeholder="Buscar por código, nombre, email o documento..."
           class="w-full"
           @keyup.enter="applySearch"
         />
@@ -141,18 +142,6 @@
             <div class="text-xs text-gray-500">
               {{ data.document_type }} {{ data.document_number }} · {{ data.email }}
             </div>
-          </template>
-        </Column>
-        <Column header="Tienda">
-          <template #body="{ data }">
-            <span v-if="data.tienda_id" class="inline-flex items-center px-2 py-0.5 rounded bg-gray-100 text-gray-700 text-xs font-medium">
-              <i class="pi pi-shop mr-1" />
-              {{ data.tienda_nombre || '#' + data.tienda_id }}
-            </span>
-            <span v-else class="inline-flex items-center px-2 py-0.5 rounded bg-teal-50 text-teal-700 text-xs font-medium">
-              <i class="pi pi-globe mr-1" />
-              Plataforma
-            </span>
           </template>
         </Column>
         <Column header="Estado" style="width: 110px">
