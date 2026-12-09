@@ -25,7 +25,7 @@ export const usePipelineStore = defineStore('pipeline', () => {
     stage: '',
     score_min: null,
     score_max: null,
-    trial: '',
+    trial: 'active', // por defecto solo trials vigentes; limpiar el selector muestra todos
     sort: 'readiness_score',
     order: 'DESC',
     page: 1,
@@ -92,7 +92,7 @@ export const usePipelineStore = defineStore('pipeline', () => {
     filters.stage = ''
     filters.score_min = null
     filters.score_max = null
-    filters.trial = ''
+    filters.trial = 'active'
     filters.sort = 'readiness_score'
     filters.order = 'DESC'
     filters.page = 1
