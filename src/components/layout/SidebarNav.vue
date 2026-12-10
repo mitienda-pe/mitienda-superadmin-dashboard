@@ -90,6 +90,7 @@ const navGroups: NavGroup[] = [
       { path: '/billing/emit', label: 'Emitir comprobante', icon: 'pi pi-file-plus' },
       { path: '/billing/plan-sales', label: 'Ventas de planes', icon: 'pi pi-receipt' },
       { path: '/billing/culqi-charges', label: 'Cobros Culqi por revisar', icon: 'pi pi-exclamation-circle' },
+      { path: '/billing/plan-sale-integrity', label: 'Ventas que no cuadran', icon: 'pi pi-exclamation-triangle' },
       { path: '/billing/payment-links', label: 'Links de pago', icon: 'pi pi-credit-card' },
       { path: '/billing/commission-period', label: 'Cierre de comisiones', icon: 'pi pi-calendar-clock' },
       { path: '/billing/projects', label: 'Proyectos', icon: 'pi pi-briefcase' },

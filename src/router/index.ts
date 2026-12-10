@@ -193,6 +193,12 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/billing/CulqiChargesView.vue')
       },
       {
+        // Ventas vigentes con el comprobante anulado o con un cargo de Culqi repetido.
+        path: 'plan-sale-integrity',
+        name: 'BillingPlanSaleIntegrity',
+        component: () => import('@/views/billing/PlanSaleIntegrityView.vue')
+      },
+      {
         // El cierre del mes: comisiones calculadas al vuelo y emitibles. Es una
         // vista aparte de `commissions`, que lista las ya emitidas.
         path: 'commission-period',
