@@ -133,6 +133,12 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/pipeline/PipelineUnverifiedView.vue')
       },
       {
+        // Antes de ':id' para que 'landing' no se lea como id de un lead.
+        path: 'landing',
+        name: 'LandingAnalytics',
+        component: () => import('@/views/pipeline/LandingAnalyticsView.vue')
+      },
+      {
         path: ':id',
         name: 'PipelineDetail',
         component: () => import('@/views/pipeline/PipelineDetailView.vue')

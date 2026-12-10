@@ -79,6 +79,7 @@ const navGroups: NavGroup[] = [
       { path: '/customers', label: 'Directorio de clientes', icon: 'pi pi-id-card' },
       { path: '/stores', label: 'Tiendas y usuarios', icon: 'pi pi-shop', also: siblings(STORES_TABS) },
       { path: '/pipeline', label: 'Pipeline de trials', icon: 'pi pi-filter' },
+      { path: '/pipeline/landing', label: 'Tráfico de la landing', icon: 'pi pi-chart-line' },
       { path: '/programs', label: 'Programas', icon: 'pi pi-gift' },
       { path: '/complaints', label: 'Reclamos', icon: 'pi pi-flag' }
     ]
