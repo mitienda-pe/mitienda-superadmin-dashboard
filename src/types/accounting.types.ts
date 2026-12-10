@@ -268,9 +268,36 @@ export interface BankMovementLink {
   /** «Aporte o retiro de socios»: de qué socio es y qué es. */
   partner_id?: number | null
   partner_kind?: PartnerKind | null
+  /** «Impuestos (SUNAT)»: qué tributo y de qué periodo (AAAA-MM). */
+  tax?: SunatTax | null
+  tax_period?: string | null
 }
 
 export type PartnerKind = 'prestamo' | 'adelanto' | 'capital'
+
+/** Lo que se le paga a SUNAT y se elige en Bancos. */
+export type SunatTax = 'igv' | 'renta' | 'renta_anual' | 'quinta' | 'essalud' | 'onp' | 'multa'
+
+/**
+ * Una parte de un cargo a SUNAT. Con boletas importadas, `payment_ids` (el
+ * importe y el periodo salen de ellas); sin boletas, `period` y `amount`.
+ */
+export interface SunatTaxPart {
+  tax: SunatTax
+  period?: string
+  amount?: number
+  payment_ids?: number[]
+}
+
+/** Boleta de SUNAT pagada con un cargo del banco, con su tributo puesto a mano o deducido. */
+export interface MovementTaxPayment {
+  id: number
+  order_number: string
+  period: string
+  amount: number
+  tax: SunatTax | 'otro' | null
+  tax_inferred: boolean
+}
 
 export interface Partner {
   id: number
@@ -567,6 +594,8 @@ export type ReconcileInput =
   | { kind: 'reembolso'; expense_id: number; amount?: number }
   | { kind: 'gasto'; payee_id: number; category_id: number; document_kind?: string; tax?: number; period?: string; description?: string }
   | { kind: 'otro'; label: string; note?: string; partner_id?: number; partner_kind?: PartnerKind }
+  /** «Impuestos (SUNAT)» con lo que se pagó; vuelve a marcar uno ya marcado (reemplaza sus partes). */
+  | { kind: 'impuestos'; taxes: SunatTaxPart[]; note?: string }
   | { kind: 'transferencia'; counterpart_id: number }
   | { kind: 'detraccion_usd'; invoice_id: number }
   /** Depósito en soles que paga una factura en dólares; sin usd_amount, se abona todo su saldo. */

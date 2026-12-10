@@ -3,7 +3,7 @@ import type {
   Expense, ExpenseCategory, ExpenseFilters, ExpenseInput, ExpensePayments, ExpenseSummary, Payee, PayeeInput,
   SireImportResult, BankAccount, BankImportResult, DetractionReportResult, BankMovement, BankMovementFilters, BankMovementSummary, BankInflows, CashCountResult,
   InvoiceSuggestion, ExpenseSuggestion, RefundCandidate, ReconcileInput, CustomerOpenInvoices, BenefitConcept, BenefitDebts, CashAccount, CashFlow, CashPlanItem, CashPlanItemInput, IncomeStatement, IncomeStatementDetail, IncomeStatementSource, StatementFunction, PayrollSettings, PensionFund, Employee, Payroll, PayrollLineInput,
-  PayrollPeriod, BankPayerContext, Partner, PartnerKind, PartnerLedger
+  PayrollPeriod, BankPayerContext, Partner, PartnerKind, PartnerLedger, SunatTax, MovementTaxPayment
 } from '@/types/accounting.types'
 import type { InvoiceInstallmentInput } from '@/types/ledger.types'
 
@@ -148,7 +148,7 @@ export async function deleteExpensePayment(paymentId: number) {
 export async function getBankAccounts() {
   const res = await api.get<{
     data: BankAccount[]
-    meta: { other_labels: Record<string, string>; partners?: Partner[]; partner_kinds?: Record<PartnerKind, string> }
+    meta: { other_labels: Record<string, string>; partners?: Partner[]; partner_kinds?: Record<PartnerKind, string>; tax_labels?: Record<SunatTax, string> }
   }>(`${BASE}/bank-accounts`)
   return res.data
 }
@@ -227,7 +227,7 @@ export async function getBankInflows(from: string, to: string) {
 }
 
 export async function getBankSuggestions(movementId: number) {
-  const res = await api.get<{ data: { invoices: InvoiceSuggestion[]; expenses: ExpenseSuggestion[]; payer?: BankPayerContext | null } }>(
+  const res = await api.get<{ data: { invoices: InvoiceSuggestion[]; expenses: ExpenseSuggestion[]; payer?: BankPayerContext | null; tax_payments?: MovementTaxPayment[] } }>(
     `${BASE}/bank-movements/${movementId}/suggestions`
   )
   return res.data.data
@@ -598,14 +598,16 @@ export interface TaxSettlement {
 
 export interface TaxPayment {
   id: number
-  order_number: string
+  /** `banco`: cargo sin boleta marcado en Bancos con su tributo (id negativo, no se reasigna aquí). */
+  source: 'boleta' | 'banco'
+  order_number: string | null
   form: string
   description: string
   paid_at: string
   bank: string | null
   amount: number
   /** A qué tributo va: puesto a mano o deducido por monto (`tax_inferred`). */
-  tax: TaxKind | 'otro' | null
+  tax: TaxAssign | null
   tax_inferred: boolean
   movement: { id: number; account_name: string; op_date: string; amount: number; reconciled: boolean } | null
 }
@@ -665,7 +667,10 @@ export async function importLoanSchedule(file: File, name: string, number: strin
 }
 
 export type TaxStatus = 'pagado' | 'fraccionado' | 'pendiente' | 'por_vencer'
-export type TaxKind = 'igv' | 'renta' | 'planilla'
+/** Tributos que se calculan cada mes y se comparan con lo pagado. */
+export type TaxKind = 'igv' | 'renta' | 'quinta' | 'essalud' | 'onp'
+/** A qué se puede asignar un pago: los del mes, la renta anual, multas e intereses, o sin asignar. */
+export type TaxAssign = TaxKind | 'renta_anual' | 'multa' | 'otro'
 
 /** Un tributo de un mes: lo debido según el cálculo frente a las boletas asignadas a él. */
 export interface TaxOfMonth {
@@ -696,6 +701,10 @@ export interface TaxMonth {
 export interface TaxOverview {
   year: string
   months: TaxMonth[]
+  /** Pagado por periodo tributario y tributo (deducido o puesto a mano). */
+  paid_by_tax: Record<string, Partial<Record<TaxAssign, number>>>
+  /** Cargos marcados «Impuestos (SUNAT)» sin boleta ni tributo: no se sabe qué se pagó. */
+  untagged: { movement_id: number; op_date: string; account_name: string; description: string; amount: number }[]
   debt: {
     overdue: number
     upcoming: number
@@ -740,7 +749,7 @@ export async function getTaxSettlement(period: string, rentaCredit = 0) {
 }
 
 /** A qué tributo va una boleta; `null` la devuelve a la asignación automática. */
-export async function setTaxPaymentTax(id: number, tax: TaxKind | 'otro' | null) {
+export async function setTaxPaymentTax(id: number, tax: TaxAssign | null) {
   const res = await api.put<{ message: string }>(`${BASE}/tax-payments/${id}`, { tax })
   return res.data
 }

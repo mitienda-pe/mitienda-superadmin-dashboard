@@ -311,6 +311,28 @@
           @linked="onInstallmentLinked"
         />
 
+        <!-- Marcado "Impuestos (SUNAT)": qué tributos pagó -->
+        <template v-if="authStore.canWriteFinance && taxLinks.length">
+          <div v-if="!retagTaxes" class="flex items-center justify-between gap-3 text-sm">
+            <span v-if="taxLinks.some(l => !l.tax)" class="text-amber-700">No dice qué tributo se pagó.</span>
+            <span v-else class="text-gray-500">Tributos indicados.</span>
+            <Button :label="taxLinks.some(l => !l.tax) ? 'Indicar tributos' : 'Cambiar tributos'" size="small" text @click="retagTaxes = true" />
+          </div>
+          <SunatTaxSplit
+            v-else
+            :key="'tax-retag' + current.id"
+            :movement-id="current.id"
+            :currency="current.currency"
+            :op-date="current.op_date"
+            :available="taxRetagAvailable"
+            :tax-labels="taxLabels"
+            :existing="taxLinks"
+            title="Qué se pagó a SUNAT"
+            save-label="Guardar tributos"
+            @saved="onTaxesSaved"
+          />
+        </template>
+
         <template v-if="current.remaining > 0 && authStore.canWrite('reconcile')">
           <SelectButton v-model="mode" :options="modeOptions" optionLabel="label" optionValue="value" :allowEmpty="false" />
 
@@ -672,6 +694,19 @@
               title="La cuota que se pagó (o concilia sin cuota con el botón de abajo)"
               @linked="onInstallmentLinked"
             />
+            <SunatTaxSplit
+              v-if="other.label === 'impuestos'"
+              :key="'tax-new' + current.id + '-' + current.remaining"
+              :movement-id="current.id"
+              :currency="current.currency"
+              :op-date="current.op_date"
+              :available="current.remaining"
+              :tax-labels="taxLabels"
+              :note="other.note"
+              title="Qué se pagó a SUNAT"
+              save-label="Conciliar"
+              @saved="onTaxesSaved"
+            />
             <div v-if="other.label === 'transferencia'" class="rounded-lg border border-gray-200 p-3 space-y-2">
               <div class="text-sm font-medium text-gray-700">El otro lado, en la otra cuenta</div>
               <div v-if="transferLoading" class="text-sm text-gray-400">Buscando…</div>
@@ -779,7 +814,7 @@
       <template #footer>
         <Button label="Cerrar" text severity="secondary" @click="reconcileVisible = false" />
         <Button
-          v-if="current && current.remaining > 0 && authStore.canWrite('reconcile')"
+          v-if="current && current.remaining > 0 && authStore.canWrite('reconcile') && !(mode === 'otro' && other.label === 'impuestos')"
           :label="mode === 'cobro' && customerOpen ? 'Aplicar el reparto' : 'Conciliar'"
           icon="pi pi-check"
           :loading="saving"
@@ -1043,6 +1078,7 @@ import SectionTabs from '@/components/layout/SectionTabs.vue'
 import DetractionReportDialog from '@/components/accounting/DetractionReportDialog.vue'
 import BankInflowsDialog from '@/components/accounting/BankInflowsDialog.vue'
 import LoanInstallmentPicker from '@/components/accounting/LoanInstallmentPicker.vue'
+import SunatTaxSplit from '@/components/accounting/SunatTaxSplit.vue'
 import { ACCOUNTING_TABS } from '@/config/sections.config'
 import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { RouterLink, useRoute, type RouteLocationRaw } from 'vue-router'
@@ -1071,7 +1107,7 @@ import { getLedgerInvoices } from '@/api/ledger.api'
 import type {
   BankAccount, BankImportResult, BankMovement, BankMovementFilters, BankMovementLink, BankMovementSummary, ExpenseCategory,
   CustomerOpenInvoices, ExpenseSuggestion, RefundCandidate, InvoiceSuggestion, Payee, ReconcileInput, CashCountResult, BankPayer, BankPayerContext,
-  Partner, PartnerKind
+  Partner, PartnerKind, SunatTax
 } from '@/types/accounting.types'
 
 const toast = useToast()
@@ -1155,6 +1191,7 @@ async function loadAccounts() {
     otherLabels.value = res.meta.other_labels
     partners.value = res.meta.partners ?? []
     partnerKinds.value = res.meta.partner_kinds ?? {}
+    taxLabels.value = res.meta.tax_labels ?? {}
   } catch (e) {
     error.value = accountingErrorMessage(e)
   }
@@ -1364,6 +1401,11 @@ const other = reactive({
   partnerId: null as number | null, partnerKind: null as PartnerKind | null
 })
 const partners = ref<Partner[]>([])
+const taxLabels = ref<Partial<Record<SunatTax, string>>>({})
+// Un cargo ya marcado «Impuestos (SUNAT)»: para decir (o cambiar) qué tributos pagó.
+const retagTaxes = ref(false)
+const taxLinks = computed(() => current.value?.links.filter(l => l.label === 'impuestos') ?? [])
+const taxRetagAvailable = computed(() => (current.value?.remaining ?? 0) + taxLinks.value.reduce((t, l) => t + l.amount, 0))
 const partnerKinds = ref<Partial<Record<PartnerKind, string>>>({})
 const partnerKindOptions = computed(() => Object.entries(partnerKinds.value).map(([value, label]) => ({ label, value })))
 
@@ -1586,6 +1628,7 @@ async function loadSuggestions() {
 
 async function openReconcile(row: BankMovement) {
   current.value = row
+  retagTaxes.value = false
   mode.value = row.amount >= 0 ? 'cobro' : 'pago'
   refundOptions.value = []
   refundSearch.value = ''
@@ -1774,6 +1817,16 @@ function onInstallmentLinked(res: { message: string; data: BankMovement; undo?: 
   toast.add({ severity: 'success', summary: 'Cuota pagada', detail: res.message, life: 3000 })
   offerUndo(res.undo, `#${res.data.id}: cuota de préstamo`)
   if (res.data.remaining <= 0) reconcileVisible.value = false
+}
+
+function onTaxesSaved(res: { message: string; data: BankMovement; undo?: string }) {
+  current.value = res.data
+  changed = true
+  retagTaxes.value = false
+  toast.add({ severity: 'success', summary: 'Tributos guardados', detail: res.message, life: 3000 })
+  offerUndo(res.undo, `#${res.data.id}: impuestos (SUNAT)`)
+  if (res.data.remaining <= 0) reconcileVisible.value = false
+  else resetChoice()
 }
 
 // El resto de céntimos de un movimiento ya cruzado con lo principal.

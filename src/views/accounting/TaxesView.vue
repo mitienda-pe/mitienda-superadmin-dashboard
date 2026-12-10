@@ -123,6 +123,47 @@
       </p>
     </div>
 
+    <!-- Lo pagado a SUNAT por tributo y mes -->
+    <div v-if="overview" class="bg-white rounded-xl border border-gray-200 p-5">
+      <h2 class="font-semibold text-gray-900 mb-1">Pagado a SUNAT por tributo · {{ overview.year }}</h2>
+      <p class="text-xs text-gray-500 mb-3">
+        Por periodo tributario (el mes al que corresponde el pago, no el del cargo). Sale de las boletas importadas y de los cargos sin
+        boleta a los que se les indicó el tributo en Bancos.
+      </p>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="text-xs text-gray-500 border-b border-gray-200">
+              <th class="py-1.5 text-left font-medium">Tributo</th>
+              <th v-for="m in paidPeriods" :key="m" class="py-1.5 text-right font-medium">
+                <button type="button" class="hover:underline" @click="pick(m)">{{ shortMonth(m) }}</button>
+              </th>
+              <th class="py-1.5 text-right font-medium">Total</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            <tr v-for="t in PAID_ROWS" :key="t">
+              <td class="py-1.5 whitespace-nowrap" :class="t === 'otro' ? 'text-amber-700' : 'text-gray-700'">{{ TAX_LABELS[t] }}</td>
+              <td v-for="m in paidPeriods" :key="m" class="py-1.5 text-right tabular-nums" :class="paidCell(m, t) ? '' : 'text-gray-300'">
+                {{ paidCell(m, t) ? whole(paidCell(m, t)) : '—' }}
+              </td>
+              <td class="py-1.5 text-right tabular-nums font-medium">{{ whole(paidRowTotal(t)) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div v-if="overview.untagged.length" class="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+        <div class="font-medium mb-1">
+          {{ overview.untagged.length }} {{ overview.untagged.length === 1 ? 'cargo' : 'cargos' }} a SUNAT sin boleta ni tributo
+          ({{ money(overview.untagged.reduce((t, u) => t + u.amount, 0)) }}): no cuentan arriba. Indica qué se pagó desde Bancos.
+        </div>
+        <span v-for="(u, k) in overview.untagged" :key="u.movement_id">
+          {{ k ? ' · ' : '' }}<router-link :to="{ path: '/accounting/banks', query: { search: `#${u.movement_id}` } }" class="hover:underline">
+            #{{ u.movement_id }}</router-link> {{ formatDate(u.op_date) }} {{ money(u.amount) }}
+        </span>
+      </div>
+    </div>
+
     <div v-if="error" class="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700">{{ error }}</div>
 
     <div v-if="settlement" class="grid grid-cols-1 xl:grid-cols-3 gap-4" :class="{ 'opacity-60': loading }">
@@ -264,7 +305,11 @@
         <tbody class="divide-y divide-gray-100">
           <tr v-for="p in sunat.payments" :key="p.id">
             <td class="py-1.5 text-gray-700 whitespace-nowrap">{{ formatDate(p.paid_at) }}</td>
-            <td class="py-1.5 text-gray-500">{{ p.bank ?? '—' }} <span class="text-xs text-gray-400 font-mono">orden {{ p.order_number }}</span></td>
+            <td class="py-1.5 text-gray-500">
+              {{ p.bank ?? '—' }}
+              <span v-if="p.source === 'banco'" class="text-xs text-gray-400">cargo sin boleta, tributo puesto en Bancos</span>
+              <span v-else class="text-xs text-gray-400 font-mono">orden {{ p.order_number }}</span>
+            </td>
             <td class="py-1.5">
               <router-link v-if="p.movement" :to="{ path: '/accounting/banks', query: { search: `#${p.movement.id}` } }" class="text-primary hover:underline">
                 #{{ p.movement.id }}
@@ -276,7 +321,7 @@
             </td>
             <td class="py-1.5 pl-3">
               <Dropdown
-                v-if="authStore.canWrite('accounting')"
+                v-if="authStore.canWrite('accounting') && p.source !== 'banco'"
                 :modelValue="p.tax_inferred ? AUTO : p.tax"
                 :options="taxOptions(p)"
                 optionLabel="label"
@@ -531,7 +576,7 @@ import { useAuthStore } from '@/stores/auth.store'
 import {
   getTaxSettlement, getTaxRetentions, createTaxRetention, deleteTaxRetention, importTaxPayments, getTaxOverview, accountingErrorMessage,
   importLoanSchedule, setTaxPaymentTax, setTaxPeriod,
-  type TaxKind, type TaxStatus,
+  type TaxKind, type TaxAssign, type TaxStatus,
   type TaxSettlement, type TaxRetention, type TaxPayment, type TaxPaymentsImport, type TaxOverview, type TaxMonth, type LoanScheduleImport
 } from '@/api/accounting.api'
 
@@ -553,12 +598,18 @@ const sunat = computed(() => s.value.sunat)
 const periodLabel = computed(() => `${period.value.slice(5)}/${period.value.slice(0, 4)}`)
 
 // --- IGV, renta y planilla por separado ---
-const TAX_ROWS: { key: TaxKind; label: string }[] = [
-  { key: 'igv', label: 'IGV' },
-  { key: 'renta', label: 'Renta' },
-  { key: 'planilla', label: 'Planilla (EsSalud, quinta, ONP)' }
-]
-const TAX_LABELS: Record<TaxKind | 'otro', string> = { igv: 'IGV', renta: 'Renta', planilla: 'Planilla', otro: 'Sin asignar' }
+const TAX_LABELS: Record<TaxAssign, string> = {
+  igv: 'IGV',
+  renta: 'Renta mensual',
+  renta_anual: 'Renta anual',
+  quinta: 'Renta de 5ta',
+  essalud: 'EsSalud',
+  onp: 'ONP',
+  multa: 'Multas e intereses',
+  otro: 'Sin asignar'
+}
+const TAX_ROWS: { key: TaxKind; label: string }[] = (['igv', 'renta', 'quinta', 'essalud', 'onp'] as const).map(key => ({ key, label: TAX_LABELS[key] }))
+const PAID_ROWS: TaxAssign[] = ['igv', 'renta', 'renta_anual', 'quinta', 'essalud', 'onp', 'multa', 'otro']
 const STATUS_LABEL: Record<TaxStatus, string> = { pagado: 'Pagado', fraccionado: 'Fraccionado', pendiente: 'Vencido', por_vencer: 'Por vencer' }
 const STATUS_CLASS: Record<TaxStatus, string> = {
   pagado: 'bg-green-50 text-green-800',
@@ -570,17 +621,26 @@ const AUTO = '__auto'
 function taxOptions(p: TaxPayment) {
   return [
     { value: AUTO, label: `Auto: ${TAX_LABELS[(p.tax_inferred ? p.tax : null) ?? 'otro']}` },
-    ...(['igv', 'renta', 'planilla', 'otro'] as const).map(value => ({ value, label: TAX_LABELS[value] }))
+    ...PAID_ROWS.map(value => ({ value, label: TAX_LABELS[value] }))
   ]
 }
 const unassignedPaid = computed(() => sunat.value.payments.filter(p => p.tax === 'otro').reduce((t, p) => t + p.amount, 0))
+// --- Lo pagado por tributo y mes ---
+const paidPeriods = computed(() => Object.keys(overview.value?.paid_by_tax ?? {}).sort())
+function paidCell(period: string, tax: TaxAssign): number {
+  return overview.value?.paid_by_tax[period]?.[tax] ?? 0
+}
+function paidRowTotal(tax: TaxAssign): number {
+  return paidPeriods.value.reduce((t, m) => t + paidCell(m, tax), 0)
+}
+
 function openMonths(tax: TaxKind) {
   return (overview.value?.months ?? []).filter(m => m.taxes?.[tax] && m.taxes[tax].balance > 0)
 }
 
 async function changeTax(p: TaxPayment, value: string) {
   try {
-    const res = await setTaxPaymentTax(p.id, value === AUTO ? null : value as TaxKind | 'otro')
+    const res = await setTaxPaymentTax(p.id, value === AUTO ? null : value as TaxAssign)
     toast.add({ severity: 'success', summary: res.message, life: 2500 })
     load()
     loadOverview(true)
