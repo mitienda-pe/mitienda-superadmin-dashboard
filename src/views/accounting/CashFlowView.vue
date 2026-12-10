@@ -189,8 +189,12 @@
                 <span class="text-gray-500">
                   · {{ loanMoney(loan, loan.principal) }}<template v-if="loan.annual_rate"> al {{ loan.annual_rate }} % anual</template>
                   · cuota {{ loan.paid_count }} de {{ loan.installments }} pagada
-                  <span v-if="loan.overdue_count" class="text-amber-700">· {{ loan.overdue_count }} vencida{{ loan.overdue_count === 1 ? '' : 's' }} sin pagar ({{ loanMoney(loan, loan.overdue) }})</span>
+                  <span v-if="loan.overdue_count" class="text-amber-700">· {{ loan.overdue_count }} vencida{{ loan.overdue_count === 1 ? '' : 's' }} sin pagar ({{ loanMoney(loan, loan.overdue) }})<template v-if="overdueOf(loan).length">:
+                    {{ overdueOf(loan).map(i => `cuota ${i.number} del ${shortDate(i.due_date)}`).join(', ') }}</template></span>
                 </span>
+                <button v-if="loan.schedule?.length" type="button" class="ml-2 text-xs text-primary hover:underline" @click="openSchedule(loan)">
+                  Ver cuotas
+                </button>
               </div>
               <span v-if="loan.next" class="text-xs text-gray-500">
                 Próxima: {{ loanMoney(loan, loan.next.total) }} el {{ shortDate(loan.next.due_date) }}
@@ -292,6 +296,55 @@
         <Button label="Guardar" icon="pi pi-check" :loading="saving" @click="submitItem" />
       </template>
     </Dialog>
+
+    <Dialog :draggable="false" v-model:visible="scheduleVisible" :header="scheduleLoan?.name ?? 'Cuotas'" modal :style="{ width: '52rem' }" :breakpoints="{ '768px': '96vw' }">
+      <template v-if="scheduleLoan">
+        <p class="text-sm text-gray-500 mb-3">
+          El cronograma completo. Cada cuota pagada enlaza al movimiento de Bancos con que se pagó.
+          <template v-if="scheduleLoan.lender === 'SUNAT'">Una cuota de SUNAT queda pagada cuando se importa su boleta.</template>
+        </p>
+        <div class="overflow-x-auto border border-gray-200 rounded-lg max-h-[60vh]">
+          <table class="w-full text-sm">
+            <thead class="bg-gray-50 text-gray-500 text-xs uppercase sticky top-0">
+              <tr>
+                <th class="text-left px-3 py-2">Cuota</th>
+                <th class="text-left px-3 py-2">Vence</th>
+                <th class="text-right px-3 py-2">Importe</th>
+                <th class="text-left px-3 py-2">Estado</th>
+                <th class="text-left px-3 py-2">Pagada con</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in scheduleLoan.schedule" :key="item.number" class="border-t border-gray-100 align-top" :class="item.status === 'vencida' ? 'bg-amber-50' : ''">
+                <td class="px-3 py-2 tabular-nums text-gray-700">{{ item.number === 0 ? 'Inicial' : item.number }}</td>
+                <td class="px-3 py-2 whitespace-nowrap text-gray-700">{{ shortDate(item.due_date) }} {{ item.due_date.slice(0, 4) }}</td>
+                <td class="px-3 py-2 text-right tabular-nums">{{ loanMoney(scheduleLoan, item.total) }}</td>
+                <td class="px-3 py-2 whitespace-nowrap">
+                  <span v-if="item.status === 'vencida'" class="text-amber-700 font-medium">Vencida sin pagar</span>
+                  <span v-else-if="item.status === 'por_vencer'" class="text-gray-500">Por vencer</span>
+                  <span v-else class="text-emerald-700">Pagada{{ item.paid_at ? ` el ${shortDate(item.paid_at)}` : '' }}</span>
+                </td>
+                <td class="px-3 py-2">
+                  <div v-for="(p, k) in item.payments" :key="k" class="whitespace-nowrap">
+                    <router-link
+                      v-if="p.movement_id"
+                      :to="{ name: 'AccountingBanks', query: { search: `#${p.movement_id}` } }"
+                      class="text-primary hover:underline"
+                      @click="scheduleVisible = false"
+                    >#{{ p.movement_id }}</router-link>
+                    <span v-else class="text-gray-400">Sin conciliar</span>
+                    <span class="text-xs text-gray-500">
+                      {{ p.order_number ? ` · boleta ${p.order_number}` : '' }}{{ p.paid_at ? ` · ${shortDate(p.paid_at)}` : '' }} · {{ loanMoney(scheduleLoan, p.amount) }}
+                    </span>
+                  </div>
+                  <span v-if="!item.payments.length && item.status === 'pagada'" class="text-xs text-gray-400">Dada por pagada por el cronograma</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
+    </Dialog>
   </div>
 </template>
 
@@ -357,6 +410,17 @@ function format(value: number): string {
 
 function loanMoney(loan: LoanSummary, amount: number): string {
   return `${loan.currency === 'USD' ? 'US$' : 'S/'} ${plain(amount)}`
+}
+
+// Cronograma de un préstamo: qué cuotas son y con qué se pagaron.
+const scheduleVisible = ref(false)
+const scheduleLoan = ref<LoanSummary | null>(null)
+function openSchedule(loan: LoanSummary) {
+  scheduleLoan.value = loan
+  scheduleVisible.value = true
+}
+function overdueOf(loan: LoanSummary) {
+  return (loan.schedule ?? []).filter(i => i.status === 'vencida')
 }
 
 function shortDate(value: string): string {

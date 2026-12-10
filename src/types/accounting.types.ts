@@ -901,6 +901,20 @@ export interface LoanSummary {
   year_principal: number
   year_interest: number
   year_insurance: number
+  /** Cada cuota del cronograma con su estado y con qué se pagó. */
+  schedule?: LoanScheduleItem[]
+}
+
+export interface LoanScheduleItem {
+  /** 0 = cuota inicial (en SUNAT, la de acogimiento). */
+  number: number
+  due_date: string
+  total: number
+  paid_at: string | null
+  /** vencida: solo SUNAT, vencida sin boleta. Fuera de SUNAT lo vencido se da por pagado. */
+  status: 'pagada' | 'vencida' | 'por_vencer'
+  /** Boletas de SUNAT ligadas a la cuota y cargos del banco conciliados contra ella. */
+  payments: { order_number: string | null; paid_at: string | null; amount: number; movement_id: number | null }[]
 }
 
 // --- Beneficios adeudados ---
