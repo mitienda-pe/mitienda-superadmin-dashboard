@@ -128,7 +128,7 @@
       <h2 class="font-semibold text-gray-900 mb-1">Pagado a SUNAT por tributo · {{ overview.year }}</h2>
       <p class="text-xs text-gray-500 mb-3">
         Por periodo tributario (el mes al que corresponde el pago, no el del cargo). Sale de las boletas importadas y de los cargos sin
-        boleta a los que se les indicó el tributo en Bancos.
+        boleta a los que se les indicó el tributo en Bancos. Haz clic en una cifra para ver de qué pagos sale.
       </p>
       <div class="overflow-x-auto">
         <table class="w-full text-sm">
@@ -145,9 +145,25 @@
             <tr v-for="t in PAID_ROWS" :key="t">
               <td class="py-1.5 whitespace-nowrap" :class="t === 'otro' ? 'text-amber-700' : 'text-gray-700'">{{ TAX_LABELS[t] }}</td>
               <td v-for="m in paidPeriods" :key="m" class="py-1.5 text-right tabular-nums" :class="paidCell(m, t) ? '' : 'text-gray-300'">
-                {{ paidCell(m, t) ? whole(paidCell(m, t)) : '—' }}
+                <button
+                  v-if="paidCell(m, t)"
+                  type="button"
+                  class="tabular-nums hover:text-primary hover:underline decoration-dotted underline-offset-2"
+                  :title="`De dónde sale: ${TAX_LABELS[t]}, ${shortMonth(m)}`"
+                  @click="openPaid(t, m)"
+                >{{ whole(paidCell(m, t)) }}</button>
+                <template v-else>—</template>
               </td>
-              <td class="py-1.5 text-right tabular-nums font-medium">{{ whole(paidRowTotal(t)) }}</td>
+              <td class="py-1.5 text-right tabular-nums font-medium">
+                <button
+                  v-if="paidRowTotal(t)"
+                  type="button"
+                  class="tabular-nums font-medium hover:text-primary hover:underline decoration-dotted underline-offset-2"
+                  :title="`De dónde sale: ${TAX_LABELS[t]}, todo ${overview.year}`"
+                  @click="openPaid(t, null)"
+                >{{ whole(paidRowTotal(t)) }}</button>
+                <template v-else>{{ whole(0) }}</template>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -430,6 +446,55 @@
       </div>
     </div>
 
+    <Dialog :draggable="false" v-model:visible="paidVisible" :header="paidTitle" modal :style="{ width: '48rem' }" :breakpoints="{ '768px': '96vw' }">
+      <p class="text-sm text-gray-500 mb-3">
+        Las boletas de SUNAT y los cargos del banco que suman esta cifra. Cada pago enlaza al movimiento de Bancos con que se pagó.
+      </p>
+      <div class="overflow-x-auto border border-gray-200 rounded-lg">
+        <table class="w-full text-sm">
+          <thead class="bg-gray-50 text-gray-500 text-xs uppercase">
+            <tr>
+              <th v-if="!paidPeriod" class="text-left px-3 py-2">Periodo</th>
+              <th class="text-left px-3 py-2">Pagado</th>
+              <th class="text-left px-3 py-2">Boleta</th>
+              <th class="text-left px-3 py-2">Movimiento</th>
+              <th class="text-right px-3 py-2">Importe</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(item, i) in paidList" :key="i" class="border-t border-gray-100 align-top">
+              <td v-if="!paidPeriod" class="px-3 py-2 whitespace-nowrap text-gray-600">{{ shortMonth(item.period) }}</td>
+              <td class="px-3 py-2 whitespace-nowrap text-gray-600">{{ formatDate(item.paid_at) }}</td>
+              <td class="px-3 py-2">
+                <span v-if="item.source === 'boleta'" class="tabular-nums text-gray-800">{{ item.order_number }}</span>
+                <span v-else class="text-gray-500">Sin boleta (tributo puesto en Bancos)</span>
+                <div v-if="item.inferred" class="text-xs text-amber-700">Tributo deducido por monto</div>
+              </td>
+              <td class="px-3 py-2">
+                <router-link
+                  v-if="item.movement_id"
+                  :to="{ name: 'AccountingBanks', query: { search: `#${item.movement_id}` } }"
+                  class="text-primary hover:underline"
+                  @click="paidVisible = false"
+                >#{{ item.movement_id }}</router-link>
+                <span v-else class="text-gray-400">Sin conciliar</span>
+                <div v-if="item.movement_id" class="text-xs text-gray-500">
+                  {{ item.account_name }}{{ item.movement_date ? ` · ${formatDate(item.movement_date)}` : '' }}
+                </div>
+              </td>
+              <td class="px-3 py-2 text-right tabular-nums whitespace-nowrap">{{ money(item.amount) }}</td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr class="border-t border-gray-200 font-medium">
+              <td :colspan="paidPeriod ? 3 : 4" class="px-3 py-2 text-gray-600">{{ paidList.length }} {{ paidList.length === 1 ? 'pago' : 'pagos' }}</td>
+              <td class="px-3 py-2 text-right tabular-nums">{{ money(paidList.reduce((t, p) => t + p.amount, 0)) }}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </Dialog>
+
     <Dialog :draggable="false" v-model:visible="retentionVisible" header="Registrar comprobante de retención" modal :style="{ width: '36rem' }">
       <div class="space-y-3">
         <div class="grid grid-cols-2 gap-3">
@@ -577,7 +642,7 @@ import {
   getTaxSettlement, getTaxRetentions, createTaxRetention, deleteTaxRetention, importTaxPayments, getTaxOverview, accountingErrorMessage,
   importLoanSchedule, setTaxPaymentTax, setTaxPeriod,
   type TaxKind, type TaxAssign, type TaxStatus,
-  type TaxSettlement, type TaxRetention, type TaxPayment, type TaxPaymentsImport, type TaxOverview, type TaxMonth, type LoanScheduleImport
+  type TaxSettlement, type TaxRetention, type TaxPayment, type TaxPaymentsImport, type TaxOverview, type TaxPaidItem, type TaxMonth, type LoanScheduleImport
 } from '@/api/accounting.api'
 
 const toast = useToast()
@@ -632,6 +697,22 @@ function paidCell(period: string, tax: TaxAssign): number {
 }
 function paidRowTotal(tax: TaxAssign): number {
   return paidPeriods.value.reduce((t, m) => t + paidCell(m, tax), 0)
+}
+// De qué pagos sale una cifra (un mes, o el año si period es null).
+const paidVisible = ref(false)
+const paidTax = ref<TaxAssign>('igv')
+const paidPeriod = ref<string | null>(null)
+const paidTitle = computed(() =>
+  `${TAX_LABELS[paidTax.value]} · ${paidPeriod.value ? shortMonth(paidPeriod.value) : `todo ${overview.value?.year ?? ''}`}`)
+const paidList = computed<(TaxPaidItem & { period: string })[]>(() => {
+  const items = overview.value?.paid_items ?? {}
+  const periods = paidPeriod.value ? [paidPeriod.value] : paidPeriods.value
+  return periods.flatMap(m => (items[m]?.[paidTax.value] ?? []).map(item => ({ ...item, period: m })))
+})
+function openPaid(tax: TaxAssign, period: string | null) {
+  paidTax.value = tax
+  paidPeriod.value = period
+  paidVisible.value = true
 }
 
 function openMonths(tax: TaxKind) {

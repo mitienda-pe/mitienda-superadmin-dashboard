@@ -698,11 +698,27 @@ export interface TaxMonth {
   unassigned: number
 }
 
+/** Una boleta o un cargo del banco detrás de una cifra de «Pagado a SUNAT por tributo». */
+export interface TaxPaidItem {
+  order_number: string | null
+  paid_at: string
+  amount: number
+  movement_id: number | null
+  movement_date: string | null
+  account_name: string | null
+  /** boleta: constancia importada; banco: cargo con el tributo puesto en Bancos. */
+  source: 'boleta' | 'banco'
+  /** El tributo se dedujo por monto, no se puso a mano. */
+  inferred: boolean
+}
+
 export interface TaxOverview {
   year: string
   months: TaxMonth[]
   /** Pagado por periodo tributario y tributo (deducido o puesto a mano). */
   paid_by_tax: Record<string, Partial<Record<TaxAssign, number>>>
+  /** Lo que suma cada cifra de paid_by_tax (periodo → tributo). */
+  paid_items?: Record<string, Partial<Record<TaxAssign, TaxPaidItem[]>>>
   /** Cargos marcados «Impuestos (SUNAT)» sin boleta ni tributo: no se sabe qué se pagó. */
   untagged: { movement_id: number; op_date: string; account_name: string; description: string; amount: number }[]
   debt: {
