@@ -51,6 +51,7 @@
             :stage-changed-at="lead.stage_changed_at"
             :tienda-id="lead.id"
           />
+          <WhatsappCard :lead="lead" />
           <FollowUpsCard
             :follow-ups="lead.follow_ups"
             :tienda-id="lead.id"
@@ -77,6 +78,7 @@ import SetupChecklistCard from '@/components/pipeline/SetupChecklistCard.vue'
 import ActivityTimelinePanel from '@/components/pipeline/ActivityTimelinePanel.vue'
 import StageManagementCard from '@/components/pipeline/StageManagementCard.vue'
 import FollowUpsCard from '@/components/pipeline/FollowUpsCard.vue'
+import WhatsappCard from '@/components/pipeline/WhatsappCard.vue'
 import TagsCard from '@/components/pipeline/TagsCard.vue'
 import QuickActionsCard from '@/components/pipeline/QuickActionsCard.vue'
 
