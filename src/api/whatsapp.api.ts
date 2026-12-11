@@ -40,6 +40,8 @@ export interface WhatsappStoreInfo {
   configured: boolean
   recipients: WhatsappRecipient[]
   history: WhatsappMessage[]
+  /** {{fecha}} y {{enlace}} calculados como en los envíos automáticos */
+  defaults?: { fecha: string; enlace_planes: string; enlace_pago: string }
 }
 
 export async function getWhatsappTemplates(refresh = false) {

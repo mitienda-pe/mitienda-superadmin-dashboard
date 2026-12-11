@@ -157,9 +157,15 @@ function prefill(t: WhatsappTemplate | null) {
     nombre: firstName ? firstName.charAt(0).toUpperCase() + firstName.slice(1).toLowerCase() : '',
     tienda: props.lead.name ?? '',
     asesor: (authStore.user?.name ?? '').trim().split(/\s+/)[0] ?? '',
+    fecha: info.value?.defaults?.fecha ?? '',
+    // Cobro fallido lleva a la suscripción (cambiar tarjeta); el resto, a elegir plan.
+    enlace: (t.slug === 'mt_cobro_fallido'
+      ? info.value?.defaults?.enlace_pago
+      : info.value?.defaults?.enlace_planes) ?? '',
   }
   const next: Record<string, string> = {}
-  for (const v of t.variables) next[v] = params.value[v] || known[v] || ''
+  // El enlace depende de la plantilla: se recalcula al cambiarla.
+  for (const v of t.variables) next[v] = (v === 'enlace' ? known[v] : params.value[v] || known[v]) || ''
   params.value = next
 }
 
