@@ -13,37 +13,6 @@
       </div>
     </div>
 
-    <!-- El año de un vistazo -->
-    <div class="bg-white rounded-xl border border-gray-200 p-4">
-      <div class="flex flex-wrap items-center gap-3">
-        <InputText v-model="period" type="month" class="w-44" @change="load" />
-        <div class="flex flex-wrap gap-1">
-          <button
-            v-for="month in yearMonths"
-            :key="month.period"
-            type="button"
-            class="px-2.5 py-1.5 rounded-md text-xs font-medium border transition-colors"
-            :class="month.period === period
-              ? 'border-primary bg-primary text-white'
-              : month.status === 'pendiente'
-                ? 'border-amber-200 text-amber-800 bg-amber-50 hover:bg-amber-100'
-                : 'border-gray-200 text-gray-600 hover:bg-gray-50'"
-            v-tooltip.top="month.hint"
-            @click="pick(month.period)"
-          >
-            {{ month.label }}
-            <i v-if="month.icon" :class="month.icon" class="ml-1 text-[10px]"></i>
-          </button>
-        </div>
-      </div>
-      <p class="text-xs text-gray-400 mt-2">
-        <i class="pi pi-check text-[10px]"></i> pagado ·
-        <i class="pi pi-sync text-[10px]"></i> fraccionado ·
-        <i class="pi pi-exclamation-circle text-[10px]"></i> vencido con saldo ·
-        <i class="pi pi-clock text-[10px]"></i> por vencer. Según el cálculo frente a las constancias importadas.
-      </p>
-    </div>
-
     <!-- Deuda con SUNAT -->
     <div v-if="overview" class="bg-white rounded-xl border border-gray-200 p-5">
       <div class="flex flex-wrap items-baseline justify-between gap-2 mb-3">
@@ -178,6 +147,38 @@
             #{{ u.movement_id }}</router-link> {{ formatDate(u.op_date) }} {{ money(u.amount) }}
         </span>
       </div>
+    </div>
+
+    <!-- Liquidación del mes: todo lo de abajo depende del mes elegido -->
+    <div ref="monthSection" class="bg-white rounded-xl border border-gray-200 p-4 scroll-mt-4">
+      <h2 class="font-semibold text-gray-900 mb-3">Liquidación de {{ periodLabel }}</h2>
+      <div class="flex flex-wrap items-center gap-3">
+        <InputText v-model="period" type="month" class="w-44" @change="load" />
+        <div class="flex flex-wrap gap-1">
+          <button
+            v-for="month in yearMonths"
+            :key="month.period"
+            type="button"
+            class="px-2.5 py-1.5 rounded-md text-xs font-medium border transition-colors"
+            :class="month.period === period
+              ? 'border-primary bg-primary text-white'
+              : month.status === 'pendiente'
+                ? 'border-amber-200 text-amber-800 bg-amber-50 hover:bg-amber-100'
+                : 'border-gray-200 text-gray-600 hover:bg-gray-50'"
+            v-tooltip.top="month.hint"
+            @click="pick(month.period, false)"
+          >
+            {{ month.label }}
+            <i v-if="month.icon" :class="month.icon" class="ml-1 text-[10px]"></i>
+          </button>
+        </div>
+      </div>
+      <p class="text-xs text-gray-400 mt-2">
+        <i class="pi pi-check text-[10px]"></i> pagado ·
+        <i class="pi pi-sync text-[10px]"></i> fraccionado ·
+        <i class="pi pi-exclamation-circle text-[10px]"></i> vencido con saldo ·
+        <i class="pi pi-clock text-[10px]"></i> por vencer. Según el cálculo frente a las constancias importadas. Los bloques de abajo son de este mes.
+      </p>
     </div>
 
     <div v-if="error" class="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700">{{ error }}</div>
@@ -626,7 +627,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
 import Textarea from 'primevue/textarea'
@@ -784,9 +785,12 @@ async function loadOverview(force = false) {
   }
 }
 
-function pick(p: string) {
+// Elegir un mes desde las tarjetas del año baja hasta su liquidación: si no, el cambio queda fuera de la vista.
+const monthSection = ref<HTMLElement | null>(null)
+function pick(p: string, scroll = true) {
   period.value = p
   load()
+  if (scroll) nextTick(() => monthSection.value?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
 }
 
 const KIND_LABELS: Record<TaxPaymentsImport['rows'][number]['kind'], string> = {
