@@ -3,7 +3,7 @@ import type {
   PipelineLead, PipelineLeadDetail, PipelineListMeta, PipelineLeadFilters,
   PipelineDashboard, PipelineNote, PipelineFollowUp,
   AddNoteRequest, ChangeStageRequest, AddFollowUpRequest, UpdateTagsRequest,
-  SuperAdminUser, UnverifiedSignup, UnverifiedSignupSummary
+  SuperAdminUser, UnverifiedSignup, UnverifiedSignupSummary, CalendarFollowUpsResponse
 } from '@/types/pipeline.types'
 
 export async function getDashboard() {
@@ -59,6 +59,16 @@ export async function addFollowUp(tiendaId: number, data: AddFollowUpRequest) {
   const res = await api.post<{ success: boolean; data: PipelineFollowUp }>(
     `/superadmin/pipeline/leads/${tiendaId}/follow-ups`,
     data
+  )
+  return res.data
+}
+
+export async function getFollowUpsCalendar(params: { from: string; to: string; assignee?: number | null }) {
+  const query: Record<string, string | number> = { from: params.from, to: params.to }
+  if (params.assignee != null) query.assignee = params.assignee
+  const res = await api.get<{ success: boolean; data: CalendarFollowUpsResponse }>(
+    '/superadmin/pipeline/follow-ups',
+    { params: query }
   )
   return res.data
 }

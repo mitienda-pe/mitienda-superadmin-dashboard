@@ -131,6 +131,26 @@ export interface UpcomingFollowUp {
   user_name: string
 }
 
+// Vista calendario: GET /superadmin/pipeline/follow-ups?from&to
+export interface CalendarFollowUp {
+  id: number
+  tienda_id: number
+  store_name: string
+  due_date: string // YYYY-MM-DD
+  description: string
+  completed: boolean
+  completed_at: string | null
+  user_id: number
+  user_name: string
+  pipeline_stage: PipelineStage | null
+}
+
+export interface CalendarFollowUpsResponse {
+  items: CalendarFollowUp[]
+  overdue: CalendarFollowUp[]
+  today: string // YYYY-MM-DD según el servidor
+}
+
 export interface PipelineDashboard {
   kpis: PipelineKpis
   funnel: FunnelStage[]

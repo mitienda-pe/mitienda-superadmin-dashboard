@@ -24,6 +24,7 @@ const navItems = [
   { to: '/pipeline', label: 'Dashboard', icon: 'pi pi-chart-bar' },
   { to: '/pipeline/leads', label: 'Leads', icon: 'pi pi-list' },
   { to: '/pipeline/kanban', label: 'Kanban', icon: 'pi pi-th-large' },
+  { to: '/pipeline/calendar', label: 'Calendario', icon: 'pi pi-calendar' },
   { to: '/pipeline/unverified', label: 'Sin verificar', icon: 'pi pi-envelope' },
 ]
 
