@@ -908,6 +908,7 @@ async function saveRetention() {
     toast.add({ severity: 'success', summary: res.message, life: 4000 })
     retentionVisible.value = false
     load()
+    loadOverview(true)
   } catch (e) {
     toast.add({ severity: 'error', summary: 'No se pudo registrar', detail: accountingErrorMessage(e), life: 7000 })
   } finally {
@@ -920,6 +921,7 @@ async function removeRetention(r: TaxRetention) {
     const res = await deleteTaxRetention(r.id)
     toast.add({ severity: 'success', summary: res.message, life: 3000 })
     load()
+    loadOverview(true)
   } catch (e) {
     toast.add({ severity: 'error', summary: 'No se pudo quitar', detail: accountingErrorMessage(e), life: 6000 })
   }
