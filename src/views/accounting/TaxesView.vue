@@ -501,6 +501,18 @@
 
     <Dialog :draggable="false" v-model:visible="retentionVisible" header="Registrar comprobante de retención" modal :style="{ width: '36rem' }">
       <div class="space-y-3">
+        <div class="rounded-lg border border-dashed border-gray-300 p-3">
+          <label class="flex items-center gap-2 text-sm font-medium text-gray-700 cursor-pointer">
+            <i class="pi pi-file-import text-primary"></i>
+            <span class="text-primary hover:underline">Cargar desde el XML de SUNAT</span>
+            <input type="file" accept=".xml,text/xml,application/xml" class="hidden" @change="loadRetentionXml" />
+          </label>
+          <p v-if="xmlRetention" class="text-xs text-gray-600 mt-1">
+            {{ xmlRetention.agent_name }} <span class="text-gray-400">{{ xmlRetention.agent_document }}</span>
+            → {{ xmlRetention.receiver_name }} · {{ xmlRetention.items.length }} facturas · {{ money(xmlRetention.total_pen) }}
+          </p>
+          <p v-else class="text-xs text-gray-500 mt-1">El XML que manda el cliente con el comprobante (no el <span class="font-mono">R-…</span> de la CDR). Llena todo lo de abajo.</p>
+        </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="block text-sm font-medium text-gray-600 mb-1">Comprobante *</label>
@@ -640,6 +652,7 @@ import Dropdown from 'primevue/dropdown'
 import Checkbox from 'primevue/checkbox'
 import { useToast } from 'primevue/usetoast'
 import SectionTabs from '@/components/layout/SectionTabs.vue'
+import { parseSunatRetentionXml, normalizeDocumentNumber, type SunatRetention } from '@/utils/sunat-retention'
 import { ACCOUNTING_TABS } from '@/config/sections.config'
 import { useAuthStore } from '@/stores/auth.store'
 import {
@@ -841,21 +854,54 @@ const retentionVisible = ref(false)
 const saving = ref(false)
 const form = reactive({ document_number: '', issue_date: '', lines: '', note: '' })
 
+const xmlRetention = ref<SunatRetention | null>(null)
+
 function openRetention() {
   Object.assign(form, { document_number: '', issue_date: `${period.value}-01`, lines: '', note: '' })
+  xmlRetention.value = null
   retentionVisible.value = true
 }
 
+async function loadRetentionXml(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  try {
+    const r = parseSunatRetentionXml(await file.text())
+    xmlRetention.value = r
+    Object.assign(form, {
+      document_number: r.document_number,
+      issue_date: r.issue_date,
+      lines: r.items.map(i => `${i.invoice_number} ${i.retained.toFixed(2)}`).join('\n'),
+      note: `XML del comprobante (${file.name})`
+    })
+  } catch (e) {
+    xmlRetention.value = null
+    toast.add({ severity: 'error', summary: 'No se pudo leer el XML', detail: e instanceof Error ? e.message : String(e), life: 6000 })
+  }
+}
+
 async function saveRetention() {
+  // Con el XML, lo retenido en soles viene del comprobante: no se reconvierte al TC del día.
+  const fromXml = new Map((xmlRetention.value?.items ?? []).map(i => [i.invoice_number, i]))
   const items = form.lines.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => {
     const [invoice, amount] = l.split(/\s+/)
-    return { invoice_number: invoice.toUpperCase(), retained: amount ? Number(amount.replace(',', '.')) : null }
+    const retained = amount ? Number(amount.replace(',', '.')) : null
+    const xml = fromXml.get(normalizeDocumentNumber(invoice))
+    return {
+      invoice_number: invoice.toUpperCase(),
+      retained,
+      retained_pen: xml && retained === xml.retained ? xml.retained_pen : null
+    }
   })
   saving.value = true
   try {
     const res = await createTaxRetention({
       document_number: form.document_number.trim().toUpperCase(),
       issue_date: form.issue_date,
+      agent_document: xmlRetention.value?.agent_document || undefined,
+      agent_name: xmlRetention.value?.agent_name || undefined,
       note: form.note.trim() || undefined,
       items
     })
