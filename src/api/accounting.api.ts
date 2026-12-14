@@ -499,7 +499,9 @@ export async function getPayrollPeriods(year: number) {
 /** Lo que se digita en el PLAME Web del mes, por trabajador y código. */
 export interface PlameConcept { code: string; name: string; group: 'ingreso' | 'aporte_trabajador' | 'aporte_empleador'; amount: number; confirm?: boolean }
 export interface PlameWorker { document: string; name: string; days: number; hours: number; concepts: PlameConcept[]; net: number }
-export interface PlameData { period: string; workers: PlameWorker[]; totals: PlameConcept[] }
+/** Archivos de importación del PDT PLAME de escritorio (.rem, .jor) y lo que queda para cargar a mano. */
+export interface PlameImport { files: { name: string; content: string }[]; warnings: string[] }
+export interface PlameData { period: string; workers: PlameWorker[]; totals: PlameConcept[]; import: PlameImport }
 
 export async function getPayrollPlame(period: string) {
   const res = await api.get<{ data: PlameData }>(`${PAYROLL}/periods/${period}/plame`)

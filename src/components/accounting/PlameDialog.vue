@@ -11,6 +11,29 @@
     <div v-else-if="data && !data.workers.length" class="text-sm text-gray-500">La planilla del mes no tiene trabajadores.</div>
 
     <div v-else-if="data" class="space-y-4">
+      <div v-if="data.import.files.length" class="rounded-lg border border-gray-200 p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="text-sm font-medium text-gray-800">Archivos para el PDT PLAME</div>
+            <p class="text-xs text-gray-500">Solo para el programa de escritorio: se importan en el PDT 0601 y el archivo que genera se presenta en SUNAT Operaciones en Línea. El PLAME Web no los acepta.</p>
+          </div>
+          <div class="flex gap-2">
+            <button
+              v-for="file in data.import.files"
+              :key="file.name"
+              type="button"
+              class="inline-flex items-center gap-1 rounded-md border border-primary px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary hover:text-white"
+              @click="download(file)"
+            >
+              <i class="pi pi-download text-xs"></i>{{ file.name.slice(file.name.lastIndexOf('.')) }}
+            </button>
+          </div>
+        </div>
+        <ul v-if="data.import.warnings.length" class="mt-3 space-y-1 text-xs text-amber-700">
+          <li v-for="w in data.import.warnings" :key="w">{{ w }}</li>
+        </ul>
+      </div>
+
       <div v-for="worker in data.workers" :key="worker.document" class="rounded-lg border border-gray-200">
         <div class="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2 bg-gray-50 rounded-t-lg">
           <div class="font-medium text-gray-900">{{ worker.name }} <span class="text-xs text-gray-500">· DNI {{ worker.document || '—' }}</span></div>
@@ -72,6 +95,15 @@ const data = ref<PlameData | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
 const periodLabel = computed(() => `${MONTHS[Number(props.period.slice(5, 7)) - 1]} ${props.period.slice(0, 4)}`)
+
+function download(file: { name: string; content: string }): void {
+  const url = URL.createObjectURL(new Blob([file.content], { type: 'text/plain' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = file.name
+  link.click()
+  URL.revokeObjectURL(url)
+}
 
 function money(value: number): string {
   return value.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
