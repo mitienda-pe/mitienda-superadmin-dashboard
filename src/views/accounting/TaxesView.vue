@@ -256,7 +256,9 @@
               <span class="text-gray-500">
                 (−) Saldo a favor de renta
                 <span class="block text-xs text-gray-400">
-                  {{ s.renta.credit_auto ? `Disponible ${whole(s.renta.credit)}, arrastrado de meses anteriores` : 'Forzado para este mes' }}
+                  {{ s.renta.credit_auto
+                    ? `Disponible ${whole(s.renta.credit)}, arrastrado de meses anteriores`
+                    : 'Simulación: no se guarda ni cambia el estado de los meses' }}
                 </span>
               </span>
               <InputNumber
@@ -265,6 +267,7 @@
                 :useGrouping="false"
                 :placeholder="String(whole(s.renta.credit_applied))"
                 inputClass="w-24 text-right text-sm"
+                v-tooltip.top="'Solo para probar un monto en este mes. El saldo a favor real se carga en acc_tax_credits.'"
                 @update:modelValue="load"
               />
             </div>
