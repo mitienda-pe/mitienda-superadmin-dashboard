@@ -2,9 +2,9 @@
   <div class="p-6">
     <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 mb-6">
       <div>
-        <h1 class="text-2xl font-bold text-gray-900">Tráfico de la landing</h1>
+        <h1 class="text-2xl font-bold text-gray-900">{{ config.title }}</h1>
         <p class="text-gray-600 mt-1">
-          mitienda.pe, tiendabox.ec y tiendabox.co, medido con Umami (sin cookies)
+          {{ config.subtitle }}
           <span v-if="activeVisitors > 0" class="ml-2 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700">
             <span class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
             {{ activeVisitors }} en línea
@@ -69,9 +69,9 @@
 
       <div class="bg-white rounded-xl border border-gray-200 p-6">
         <div class="flex items-start justify-between gap-4 mb-4">
-          <h3 class="text-sm font-semibold text-gray-700 uppercase tracking-wider">Embudo del registro</h3>
+          <h3 class="text-sm font-semibold text-gray-700 uppercase tracking-wider">{{ config.funnelTitle }}</h3>
           <p class="text-xs text-gray-400 max-w-md text-right">
-            Eventos registrados desde el 10-dic-2026. Son conteos de eventos: alguien que repite un paso cuenta dos veces.
+            Eventos registrados desde el {{ config.eventsSince }}. Son conteos de eventos: alguien que repite un paso cuenta dos veces.
           </p>
         </div>
         <div class="space-y-3">
@@ -127,29 +127,70 @@ import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/compon
 import { CanvasRenderer } from 'echarts/renderers'
 import MetricsCard from '@/components/pipeline/MetricsCard.vue'
 import {
-  exportLandingReport,
-  getLandingActive,
-  getLandingFunnel,
-  getLandingMetrics,
-  getLandingPageviews,
-  getLandingStats,
+  exportSiteReport,
+  getSiteActive,
+  getSiteFunnel,
+  getSiteMetrics,
+  getSitePageviews,
+  getSiteStats,
+  type AnalyticsSite,
   type FunnelStep,
-  type LandingMetricType,
-  type LandingStats,
+  type SiteMetricType,
+  type SiteStats,
   type MetricItem,
   type StatValue
-} from '@/api/landing-analytics.api'
+} from '@/api/site-analytics.api'
 
 use([LineChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer])
 
-const METRIC_TYPES: LandingMetricType[] = ['url', 'referrer', 'utm_campaign', 'hostname', 'country', 'device', 'browser', 'event']
+const props = defineProps<{ site: AnalyticsSite }>()
+
+// Lo que cambia entre sitios: textos, etiquetas de eventos y nombre del archivo.
+const SITES: Record<AnalyticsSite, {
+  title: string
+  subtitle: string
+  funnelTitle: string
+  eventsSince: string
+  eventLabels: Record<string, string>
+  exportPrefix: string
+}> = {
+  landing: {
+    title: 'Tráfico de la landing',
+    subtitle: 'mitienda.pe, tiendabox.ec y tiendabox.co, medido con Umami (sin cookies)',
+    funnelTitle: 'Embudo del registro',
+    eventsSince: '10-dic-2026',
+    eventLabels: {
+      registro_inicio: 'Iniciaron el registro',
+      registro_verificado: 'Verificaron su correo',
+      registro_cuenta_creada: 'Crearon la cuenta',
+      registro_completado: 'Configuraron su tienda'
+    },
+    exportPrefix: 'trafico_landing'
+  },
+  backoffice: {
+    title: 'Uso del panel de tiendas',
+    subtitle: 'admin.mitienda.pe, admin.tiendabox.ec y admin.tiendabox.co: todas las tiendas (en prueba y de pago), sin el equipo de MiTienda',
+    funnelTitle: 'Embudo del alta de producto',
+    eventsSince: '14-dic-2026',
+    eventLabels: {
+      producto_alta_abierta: 'Abrieron Nuevo producto',
+      producto_creado: 'Crearon el producto',
+      producto_alta_invalida: 'Intentaron guardar con errores',
+      producto_foto_rechazada: 'Foto rechazada'
+    },
+    exportPrefix: 'uso_panel'
+  }
+}
+const config = computed(() => SITES[props.site])
+
+const METRIC_TYPES: SiteMetricType[] = ['url', 'referrer', 'utm_campaign', 'hostname', 'country', 'device', 'browser', 'event']
 
 const toast = useToast()
 const today = new Date()
 const DAY_MS = 24 * 60 * 60 * 1000
 
-const stats = ref<LandingStats | null>(null)
-const metrics = ref<Partial<Record<LandingMetricType, MetricItem[]>>>({})
+const stats = ref<SiteStats | null>(null)
+const metrics = ref<Partial<Record<SiteMetricType, MetricItem[]>>>({})
 const funnel = ref<FunnelStep[]>([])
 const chartLabels = ref<string[]>([])
 const pageviewsSeries = ref<number[]>([])
@@ -313,12 +354,7 @@ function formatCountry(code: string): string {
 }
 
 function formatEvent(event: string): string {
-  return ({
-    registro_inicio: 'Iniciaron el registro',
-    registro_verificado: 'Verificaron su correo',
-    registro_cuenta_creada: 'Crearon la cuenta',
-    registro_completado: 'Configuraron su tienda'
-  } as Record<string, string>)[event] || event
+  return config.value.eventLabels[event] || event
 }
 
 async function fetchData() {
@@ -329,10 +365,10 @@ async function fetchData() {
 
   try {
     const [statsData, series, funnelData, ...metricLists] = await Promise.all([
-      getLandingStats(range),
-      getLandingPageviews(range, unit),
-      getLandingFunnel(range),
-      ...METRIC_TYPES.map(type => getLandingMetrics(range, type))
+      getSiteStats(props.site, range),
+      getSitePageviews(props.site, range, unit),
+      getSiteFunnel(props.site, range),
+      ...METRIC_TYPES.map(type => getSiteMetrics(props.site, range, type))
     ])
 
     stats.value = statsData
@@ -349,7 +385,7 @@ async function fetchData() {
     pageviewsSeries.value = pv.map(p => p.y)
     visitorsSeries.value = (series?.sessions ?? []).map(s => s.y)
   } catch (e: any) {
-    error.value = e?.response?.data?.message || 'No se pudo cargar la analítica de la landing'
+    error.value = e?.response?.data?.message || 'No se pudo cargar la analítica'
   } finally {
     loading.value = false
   }
@@ -357,7 +393,7 @@ async function fetchData() {
 
 async function fetchActive() {
   try {
-    activeVisitors.value = await getLandingActive()
+    activeVisitors.value = await getSiteActive(props.site)
   } catch {
     // El contador en vivo es accesorio: si falla, no se muestra.
   }
@@ -373,11 +409,11 @@ async function handleExport(format: 'csv' | 'xlsx') {
   exporting.value = true
   const { startAt, endAt, unit } = dateRange()
   try {
-    const blob = await exportLandingReport({ startAt, endAt }, unit, format)
+    const blob = await exportSiteReport(props.site, { startAt, endAt }, unit, format)
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `trafico_landing_${stamp(startAt)}_${stamp(endAt)}.${format}`
+    a.download = `${config.value.exportPrefix}_${stamp(startAt)}_${stamp(endAt)}.${format}`
     a.click()
     URL.revokeObjectURL(url)
   } catch (e: any) {
@@ -406,6 +442,13 @@ watch(selectedPeriod, period => {
   // Con "Rango personalizado" recién elegido no hay fechas: se espera al Calendar.
   if (period === 'custom' && !hasCompleteCustomRange.value) return
   fetchData()
+})
+
+// /pipeline/landing ↔ /pipeline/backoffice reusan esta misma instancia.
+watch(() => props.site, () => {
+  activeVisitors.value = 0
+  void fetchData()
+  void fetchActive()
 })
 
 watch(customRange, () => {

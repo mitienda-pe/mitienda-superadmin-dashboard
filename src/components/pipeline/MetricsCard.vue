@@ -18,7 +18,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { MetricItem } from '@/api/landing-analytics.api'
+import type { MetricItem } from '@/api/site-analytics.api'
 
 const props = withDefaults(defineProps<{
   title: string
