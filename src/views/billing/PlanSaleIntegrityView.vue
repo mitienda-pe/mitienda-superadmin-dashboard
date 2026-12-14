@@ -95,34 +95,31 @@
 
       <!-- Mismo cargo en varias ventas -->
       <section class="space-y-3">
-        <h2 class="text-lg font-semibold text-gray-900">Un cargo de Culqi en más de una venta <span class="text-gray-400 font-normal">({{ shared.length }})</span></h2>
+        <h2 class="text-lg font-semibold text-gray-900">Un cargo de Culqi en más de una venta <span class="text-gray-400 font-normal">({{ conflicts.length }})</span></h2>
         <p class="text-sm text-gray-500 max-w-3xl">
-          Un cobro paga un período de una tienda. Si dos ventas vigentes lo usan, una no se cobró. La conciliación bancaria
-          dice a qué tienda le entró la plata.
+          Un cobro paga un período de una tienda. Si dos ventas vigentes lo usan y el cargo no alcanza para las dos, una no
+          se cobró. La conciliación bancaria dice a qué tienda le entró la plata.
         </p>
 
-        <div v-if="shared.length === 0" class="bg-white rounded-xl border border-gray-200 p-6 text-center text-sm text-gray-500">
+        <div v-if="conflicts.length === 0" class="bg-white rounded-xl border border-gray-200 p-6 text-center text-sm text-gray-500">
           <i class="pi pi-check-circle text-primary text-2xl mb-2 block"></i>
-          Ningún cargo figura en más de una venta.
+          Ningún cargo figura en más de una venta sin explicación.
         </div>
 
-        <div v-for="group in shared" :key="group.charge" class="bg-white rounded-xl border border-gray-200 p-4 space-y-2">
+        <div v-for="group in conflicts" :key="group.charge" class="bg-white rounded-xl border border-gray-200 p-4 space-y-2">
           <div class="flex flex-wrap items-center gap-2">
             <span class="font-mono text-sm text-gray-700 break-all">{{ group.charge }}</span>
             <span v-if="group.cross_store" class="text-xs px-2 py-0.5 rounded-full bg-red-50 text-red-700">Tiendas distintas</span>
             <span v-else class="text-xs px-2 py-0.5 rounded-full bg-amber-50 text-amber-800">Misma tienda</span>
-            <span class="text-xs text-gray-500">
-              <template v-if="group.paid_by">Conciliado en el banco con {{ group.paid_by.invoice }} (tienda {{ group.paid_by.id }})</template>
-              <template v-else>Sin conciliar en el banco</template>
-            </span>
+            <span class="text-xs text-gray-500">{{ chargeSummary(group) }}</span>
           </div>
           <table class="w-full text-sm">
             <tbody>
-              <tr v-for="r in group.rows" :key="r.tiendaplan_id" class="border-t border-gray-100">
+              <tr v-for="r in group.rows" :key="r.tiendaplan_id" class="border-t border-gray-100" :class="{ 'text-gray-400': r.inert }">
                 <td class="py-1.5 pr-3">
                   <router-link :to="`/stores/${r.tienda.id}`" class="text-primary hover:underline">{{ r.tienda.name }}</router-link>
                   <span class="text-xs text-gray-400"> · {{ r.tienda.id }}</span>
-                  <span v-if="group.paid_by && group.paid_by.id === r.tienda.id" class="ml-1 text-xs text-green-700">pagó</span>
+                  <span v-if="paidBy(group, r.tienda.id)" class="ml-1 text-xs text-green-700">pagó</span>
                 </td>
                 <td class="py-1.5 pr-3">#{{ r.tiendaplan_id }}</td>
                 <td class="py-1.5 pr-3 whitespace-nowrap">
@@ -136,13 +133,33 @@
             </tbody>
           </table>
         </div>
+
+        <details v-if="explained.length" class="bg-white rounded-xl border border-gray-200 p-4">
+          <summary class="cursor-pointer text-sm text-gray-600">
+            {{ explained.length }} {{ explained.length === 1 ? 'cargo explicado' : 'cargos explicados' }}: no hay nada que corregir
+          </summary>
+          <div v-for="group in explained" :key="group.charge" class="mt-3 pt-3 border-t border-gray-100 space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-mono text-xs text-gray-600 break-all">{{ group.charge }}</span>
+              <span class="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-700">{{ group.status === 'suma' ? 'Cubre la suma' : 'Fila vacía' }}</span>
+              <span class="text-xs text-gray-500">{{ explanation(group) }}</span>
+            </div>
+            <div class="text-xs text-gray-500">
+              <span v-for="(r, i) in group.rows" :key="r.tiendaplan_id">
+                <template v-if="i > 0"> · </template>
+                <router-link :to="`/stores/${r.tienda.id}`" class="text-primary hover:underline">{{ r.tienda.name }}</router-link>
+                #{{ r.tiendaplan_id }} {{ formatCurrency(r.price, 2) }}{{ r.invoice ? ` (${r.invoice})` : '' }}
+              </span>
+            </div>
+          </div>
+        </details>
       </section>
     </template>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import Button from 'primevue/button'
 import Checkbox from 'primevue/checkbox'
 import Dropdown from 'primevue/dropdown'
@@ -169,6 +186,26 @@ const error = ref<string | null>(null)
 const showAll = ref(false)
 const saving = ref<number | null>(null)
 const choice = reactive<Record<number, number | null>>({})
+
+const conflicts = computed(() => shared.value.filter((g) => g.status === 'conflicto'))
+const explained = computed(() => shared.value.filter((g) => g.status !== 'conflicto'))
+
+function paidBy(group: SharedCharge, tiendaId: number) {
+  return group.paid_by.some((p) => p.id === tiendaId)
+}
+
+function chargeSummary(group: SharedCharge): string {
+  const amount = group.charge_amount !== null ? `Cargo de ${formatCurrency(group.charge_amount, 2)}` : 'Monto del cargo desconocido (antes del banco importado): revisarlo en Culqi'
+  if (group.paid_by.length === 0) return `${amount} · sin conciliar en el banco`
+  return `${amount} · conciliado con ${group.paid_by.map((p) => `${p.invoice} (tienda ${p.id})`).join(', ')}`
+}
+
+function explanation(group: SharedCharge): string {
+  if (group.status === 'suma') {
+    return `El cargo de ${formatCurrency(group.charge_amount ?? 0, 2)} pagó las ${group.rows.length} ventas juntas.`
+  }
+  return 'Las demás filas son de S/ 0 y duran 0 días: no cobran ni corren fechas.'
+}
 
 function freeCandidates(row: VoidedInvoiceSale) {
   return row.candidates.filter((c) => c.plan_row_id === null)

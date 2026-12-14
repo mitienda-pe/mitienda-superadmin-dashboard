@@ -35,12 +35,20 @@ export interface VoidedInvoiceSale {
   same_charge_rows: number[]
 }
 
-/** Un cargo de Culqi que figura en más de una venta vigente. */
+/**
+ * Un cargo de Culqi que figura en más de una venta vigente.
+ * conflicto: alguna de las ventas no se cobró (o no se sabe el monto del cargo).
+ * suma: el cargo es la suma de las ventas: un cobro pagó varias.
+ * inerte: una sola venta real; las demás son filas de S/ 0 que no corren fechas.
+ */
 export interface SharedCharge {
   charge: string
+  /** Monto del cargo en el banco; null si no está importado (antes de 2026). */
+  charge_amount: number | null
+  status: 'conflicto' | 'suma' | 'inerte'
   cross_store: boolean
-  /** Tienda a la que está conciliado el cobro en el banco. */
-  paid_by: { id: number; invoice: string } | null
+  /** Tiendas a las que está conciliado el cobro en el banco. */
+  paid_by: { id: number; invoice: string }[]
   rows: {
     tiendaplan_id: number
     tienda: Store
@@ -50,6 +58,8 @@ export interface SharedCharge {
     moves_dates: boolean
     invoice: string | null
     source: string | null
+    /** Fila de S/ 0 que no dura nada: resto del panel legacy. */
+    inert: boolean
   }[]
 }
 
