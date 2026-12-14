@@ -733,7 +733,8 @@ function openPaid(tax: TaxAssign, period: string | null) {
 }
 
 function openMonths(tax: TaxKind) {
-  return (overview.value?.months ?? []).filter(m => m.taxes?.[tax] && m.taxes[tax].balance > 0)
+  // Solo lo vencido o por vencer: un saldo dentro de la tolerancia ya cuenta como pagado.
+  return (overview.value?.months ?? []).filter(m => m.taxes?.[tax] && ['pendiente', 'por_vencer'].includes(m.taxes[tax].status))
 }
 
 async function changeTax(p: TaxPayment, value: string) {
