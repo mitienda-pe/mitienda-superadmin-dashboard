@@ -98,9 +98,21 @@
           </div>
           <div>
             <label class="block text-sm font-medium text-gray-600 mb-1">{{ form.kind === 'empleado' ? 'DNI' : 'RUC' }}</label>
-            <InputText v-model="form.document" maxlength="20" class="w-full" />
+            <div class="flex gap-1">
+              <InputText v-model="form.document" maxlength="20" inputmode="numeric" class="w-full min-w-0" @keyup.enter="lookupDocument" />
+              <Button
+                icon="pi pi-search"
+                text
+                severity="secondary"
+                :loading="lookingUp"
+                :disabled="!documentComplete"
+                v-tooltip.top="form.kind === 'empleado' ? 'Buscar en RENIEC' : 'Buscar en SUNAT'"
+                @click="lookupDocument"
+              />
+            </div>
           </div>
         </div>
+        <p v-if="lookupMessage" :class="['text-xs -mt-2', lookupWarn ? 'text-amber-700' : 'text-green-700']">{{ lookupMessage }}</p>
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="block text-sm font-medium text-gray-600 mb-1">Categoría habitual</label>
@@ -151,7 +163,7 @@
 <script setup lang="ts">
 import SectionTabs from '@/components/layout/SectionTabs.vue'
 import { ACCOUNTING_TABS } from '@/config/sections.config'
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted } from 'vue'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
 import InputText from 'primevue/inputtext'
@@ -163,7 +175,7 @@ import Checkbox from 'primevue/checkbox'
 import SelectButton from 'primevue/selectbutton'
 import { useToast } from 'primevue/usetoast'
 import { useAuthStore } from '@/stores/auth.store'
-import { getPayees, savePayee, getExpenseCategories, accountingErrorMessage } from '@/api/accounting.api'
+import { getPayees, savePayee, getExpenseCategories, accountingErrorMessage, lookupPayeeDocument } from '@/api/accounting.api'
 import type { ExpenseCategory, Payee, PayeeKind } from '@/types/accounting.types'
 
 const toast = useToast()
@@ -223,7 +235,56 @@ const form = reactive({
   is_active: true
 })
 
+// --- Consulta del RUC/DNI (SUNAT/RENIEC vía Decolecta) ---
+// Se dispara sola al completar los dígitos si el nombre está vacío; la lupa
+// vuelve a consultar y reemplaza el nombre.
+const lookingUp = ref(false)
+const lookupMessage = ref('')
+const lookupWarn = ref(false)
+
+const documentDigits = computed(() => form.document.replace(/\s+/g, ''))
+const documentComplete = computed(() =>
+  form.kind === 'empleado' ? /^\d{8}$/.test(documentDigits.value) : /^(\d{11}|\d{8})$/.test(documentDigits.value)
+)
+
+async function lookupDocument() {
+  if (!documentComplete.value || lookingUp.value) return
+  const number = documentDigits.value
+  lookingUp.value = true
+  lookupMessage.value = ''
+  try {
+    const found = await lookupPayeeDocument(number)
+    if (documentDigits.value !== number) return // cambió mientras buscaba
+    const name = (found.data?.razonSocial || found.data?.nombreCompleto || '').trim()
+    if (found.status !== 'found' || !name) {
+      lookupMessage.value = found.message || 'No se encontró; escribe el nombre a mano.'
+      lookupWarn.value = true
+      return
+    }
+    form.name = name
+    const problems: string[] = []
+    const estado = (found.data?.estado || '').toUpperCase()
+    const condicion = (found.data?.condicion || '').toUpperCase()
+    if (number.length === 11 && estado && estado !== 'ACTIVO') problems.push(`estado ${estado}`)
+    if (number.length === 11 && condicion && condicion !== 'HABIDO') problems.push(`condición ${condicion}`)
+    lookupWarn.value = problems.length > 0
+    lookupMessage.value = problems.length
+      ? `Ojo: en SUNAT figura con ${problems.join(' y ')}.`
+      : number.length === 11 ? 'Razón social de SUNAT.' : 'Nombre de RENIEC.'
+  } catch (e) {
+    lookupMessage.value = accountingErrorMessage(e)
+    lookupWarn.value = true
+  } finally {
+    lookingUp.value = false
+  }
+}
+
+watch(documentComplete, complete => {
+  if (complete && visible.value && !form.name.trim()) lookupDocument()
+})
+
 function open(row: Payee | null) {
+  lookupMessage.value = ''
   editing.value = row
   form.kind = row?.kind ?? (kind.value === 'empleado' ? 'empleado' : 'proveedor')
   form.name = row?.name ?? ''

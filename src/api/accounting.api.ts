@@ -45,6 +45,25 @@ export async function savePayee(id: number | null, payload: PayeeInput) {
   return res.data.data
 }
 
+/** Resultado de consultar un RUC/DNI en SUNAT/RENIEC (Decolecta). */
+export interface PayeeDocumentLookup {
+  status: 'found' | 'not_found' | 'unavailable' | string
+  data: {
+    razonSocial?: string
+    nombreCompleto?: string
+    estado?: string
+    condicion?: string
+    direccion?: string
+  } | null
+  message: string | null
+}
+
+/** RUC (11 dígitos) o DNI (8) → nombre, para autocompletar a quién se paga. */
+export async function lookupPayeeDocument(number: string) {
+  const res = await api.get<{ data: PayeeDocumentLookup }>(`${BASE}/document-lookup`, { params: { number } })
+  return res.data.data
+}
+
 // --- Gastos ---
 
 function expenseParams(filters: ExpenseFilters): Record<string, string | number> {
