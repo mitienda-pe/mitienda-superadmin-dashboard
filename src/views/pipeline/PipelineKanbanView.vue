@@ -113,6 +113,8 @@
                   <a
                     v-if="leadEmail(lead)"
                     :href="`mailto:${leadEmail(lead)}`"
+                    target="_blank"
+                    rel="noopener"
                     class="p-1.5 rounded hover:bg-gray-100"
                     v-tooltip="leadEmail(lead)!"
                   >

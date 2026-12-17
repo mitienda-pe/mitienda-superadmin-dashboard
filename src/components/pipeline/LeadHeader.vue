@@ -41,6 +41,8 @@
         <a
           v-if="email"
           :href="`mailto:${email}`"
+          target="_blank"
+          rel="noopener"
           class="p-button p-button-sm p-button-outlined"
         >
           <i class="pi pi-envelope mr-1.5"></i>

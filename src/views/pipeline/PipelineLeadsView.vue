@@ -282,6 +282,8 @@
                   <a
                     v-if="leadEmail(lead)"
                     :href="`mailto:${leadEmail(lead)}`"
+                    target="_blank"
+                    rel="noopener"
                     class="p-button p-button-text p-button-sm p-button-rounded"
                     v-tooltip="`Escribir a ${leadEmail(lead)}`"
                   >

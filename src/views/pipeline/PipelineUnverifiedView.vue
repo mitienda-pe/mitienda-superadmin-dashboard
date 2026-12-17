@@ -148,6 +148,8 @@
                   <a
                     v-if="row.email || row.typo_suggestion"
                     :href="`mailto:${row.typo_suggestion || row.email}`"
+                    target="_blank"
+                    rel="noopener"
                     class="p-button p-button-text p-button-sm p-button-rounded"
                     v-tooltip="row.typo_suggestion ? 'Escribir al correo corregido' : 'Escribir por correo'"
                   >
