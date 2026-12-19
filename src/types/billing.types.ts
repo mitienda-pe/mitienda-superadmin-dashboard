@@ -324,6 +324,10 @@ export interface PlatformInvoicePreview {
   tiendaplan_id: number
   can_emit: boolean
   blocking_reason: string | null
+  store_id: number
+  store_name: string | null
+  /** El cobro sigue pendiente: se puede confirmar desde el mismo diálogo. */
+  payment_pending: boolean
   environment: 'demo' | 'production'
   document_type: 1 | 2
   document_type_name: string

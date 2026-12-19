@@ -346,6 +346,49 @@
           dada de alta en Nubefact.
         </div>
 
+        <!-- Se renovó como pendiente y ya pagó: se confirma acá, sin ir a la ficha de la tienda. -->
+        <div v-if="preview.payment_pending" class="rounded-lg border border-gray-200 bg-gray-50 p-3">
+          <div v-if="!paymentFormVisible" class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-sm text-gray-700">Cobro pendiente. ¿El cliente ya pagó?</span>
+            <Button label="Confirmar cobro" icon="pi pi-check" size="small" outlined @click="paymentFormVisible = true" />
+          </div>
+          <div v-else class="space-y-3">
+            <p class="text-sm font-medium text-gray-800">
+              Confirmar cobro<span v-if="preview.store_name"> · {{ preview.store_name }}</span>
+            </p>
+            <div>
+              <label for="planPaymentDate" class="mb-1 block text-sm font-medium text-gray-600">Fecha del abono *</label>
+              <Calendar v-model="paymentDate" inputId="planPaymentDate" dateFormat="yy-mm-dd" :maxDate="paymentMaxDate" showIcon class="w-full" />
+            </div>
+            <div>
+              <label for="planPaymentMethod" class="mb-1 block text-sm font-medium text-gray-600">Medio *</label>
+              <Dropdown
+                v-model="paymentMethod"
+                inputId="planPaymentMethod"
+                :options="PLAN_PAYMENT_METHODS"
+                editable
+                placeholder="BCP, BBVA, Yape…"
+                class="w-full"
+              />
+            </div>
+            <div>
+              <label for="planPaymentReference" class="mb-1 block text-sm font-medium text-gray-600">N.º de operación</label>
+              <InputText id="planPaymentReference" v-model="paymentReference" maxlength="100" class="w-full" />
+            </div>
+            <div class="flex justify-end gap-2">
+              <Button label="Volver" size="small" text severity="secondary" :disabled="savingPayment" @click="paymentFormVisible = false" />
+              <Button
+                label="Guardar cobro"
+                icon="pi pi-check"
+                size="small"
+                :loading="savingPayment"
+                :disabled="!paymentDate || !paymentMethod?.trim()"
+                @click="savePayment"
+              />
+            </div>
+          </div>
+        </div>
+
         <dl class="divide-y divide-gray-100 text-sm">
           <div class="flex justify-between py-2">
             <dt class="text-gray-500">Tipo</dt>
@@ -422,7 +465,7 @@
           label="Emitir"
           icon="pi pi-check"
           :loading="emitting"
-          :disabled="!preview?.can_emit || !preview?.serie_active"
+          :disabled="!preview?.can_emit || !preview?.serie_active || paymentFormVisible"
           @click="confirmEmit"
         />
       </template>
@@ -500,10 +543,13 @@ import InputText from 'primevue/inputtext'
 import Dropdown from 'primevue/dropdown'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
+import Calendar from 'primevue/calendar'
 import Checkbox from 'primevue/checkbox'
 import SelectButton from 'primevue/selectbutton'
 import PlanRenewalsPanel from '@/components/billing/PlanRenewalsPanel.vue'
-import type { RenewStorePlanResult } from '@/api/stores.api'
+import { updatePlanPayment, type RenewStorePlanResult } from '@/api/stores.api'
+import { PLAN_PAYMENT_METHODS } from '@/config/plan-payment.config'
+import { limaToday, toIsoDate } from '@/utils/dates'
 import { useToast } from 'primevue/usetoast'
 import { useConfirm } from 'primevue/useconfirm'
 import { useBillingStore } from '@/stores/billing.store'
@@ -541,6 +587,64 @@ const detractionAmount = computed(() =>
   preview.value ? (preview.value.total_with_tax * (Number(detractionPercentage.value) || 0)) / 100 : 0
 )
 
+// --- Confirmar el cobro sin salir del diálogo ---
+const paymentFormVisible = ref(false)
+const paymentDate = ref<Date | null>(null)
+const paymentMaxDate = ref<Date>(limaToday())
+const paymentMethod = ref('')
+const paymentReference = ref('')
+const savingPayment = ref(false)
+
+function resetPaymentForm() {
+  paymentFormVisible.value = false
+  paymentMaxDate.value = limaToday()
+  paymentDate.value = limaToday()
+  paymentMethod.value = ''
+  paymentReference.value = ''
+}
+
+async function savePayment() {
+  const current = preview.value
+  if (!current || !paymentDate.value || !paymentMethod.value?.trim()) return
+
+  savingPayment.value = true
+  try {
+    await updatePlanPayment(current.store_id, current.tiendaplan_id, {
+      status: 'cobrado',
+      date: toIsoDate(paymentDate.value),
+      method: paymentMethod.value.trim(),
+      reference: paymentReference.value.trim() || undefined
+    })
+  } catch (e: any) {
+    toast.add({
+      severity: 'error',
+      summary: 'No se pudo confirmar el cobro',
+      detail: e?.response?.data?.messages?.error || e?.response?.data?.message || e.message,
+      life: 8000
+    })
+    savingPayment.value = false
+    return
+  }
+
+  toast.add({ severity: 'success', summary: 'Cobro confirmado', detail: 'Revisa el comprobante y emítelo.', life: 5000 })
+  paymentFormVisible.value = false
+  try {
+    // La forma de pago y el bloqueo los decide el API: se vuelve a pedir la vista previa.
+    preview.value = await previewPlanSaleInvoice(current.tiendaplan_id)
+  } catch {
+    // El cobro sí quedó guardado: se cierra para no emitir con datos viejos.
+    emitDialogVisible.value = false
+    toast.add({
+      severity: 'warn',
+      summary: 'Vuelve a abrir el comprobante',
+      detail: 'El cobro quedó confirmado, pero no se pudo actualizar la vista previa.',
+      life: 8000
+    })
+  } finally {
+    savingPayment.value = false
+  }
+}
+
 // --- Pestañas ---
 const activeTab = ref<'sales' | 'renewals'>('sales')
 const tabOptions = [
@@ -565,6 +669,7 @@ async function openEmitDialog(row: Pick<PlanSaleItem, 'id'>) {
     // backend ya sabe que esa fila no se puede facturar.
     preview.value = await previewPlanSaleInvoice(row.id)
     detractionEnabled.value = false
+    resetPaymentForm()
     detractionPercentage.value = preview.value.detraction?.percentage ?? 12
     emitDialogVisible.value = true
   } catch (e: any) {
