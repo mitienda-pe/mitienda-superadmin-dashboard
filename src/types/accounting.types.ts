@@ -416,16 +416,28 @@ export interface BankInflows {
   origins: BankInflowOrigin[]
   total: BankInflowAmounts
   sales: BankInflowAmounts
-  own_transfers: BankInflowAmounts
+  own_transfers: BankInflowAmounts & { movements: number }
   /** Lo que salió, por destino; importes sin signo. `in_total`/`movements` igual que en los orígenes. */
   outflows: {
     destinations: BankInflowOrigin[]
     total: BankInflowAmounts
-    own_transfers: BankInflowAmounts
+    own_transfers: BankInflowAmounts & { movements: number }
   }
   /** Lo que entró menos lo que salió. */
   net: BankInflowAmounts
   missing_rates: number
+}
+
+/** Una parte de un movimiento detrás de una cifra de "Ingresos y egresos". */
+export interface BankInflowItem {
+  id: number
+  op_date: string
+  account: string
+  description: string
+  note: string | null
+  currency: 'PEN' | 'USD'
+  amount: number
+  soles: number
 }
 
 export interface BankMovementSummary {

@@ -831,7 +831,7 @@
 
     <!-- Reporte de detracciones de SUNAT: se monta al abrir para empezar limpio -->
     <DetractionReportDialog v-if="detractionsVisible" v-model:visible="detractionsVisible" @applied="reload" />
-    <BankInflowsDialog v-if="inflowsVisible" v-model:visible="inflowsVisible" :initial-from="inflowsRange?.[0]" :initial-to="inflowsRange?.[1]" />
+    <BankInflowsDialog v-if="inflowsVisible" v-model:visible="inflowsVisible" :initial-from="inflowsRange?.[0]" :initial-to="inflowsRange?.[1]" @show-movement="showMovement" />
 
     <!-- Importar -->
     <Dialog :draggable="false" v-model:visible="importVisible" modal header="Importar movimientos del banco" :style="{ width: '36rem' }">
@@ -1235,6 +1235,18 @@ function goToPage(page: number) {
 
 function applySearch() {
   filters.search = searchQuery.value
+  reload()
+}
+
+/** Desde "Ingresos y egresos": la lista muestra solo ese movimiento, conciliado o no. */
+function showMovement(id: number) {
+  searchQuery.value = `#${id}`
+  filters.search = searchQuery.value
+  filters.status = 'all'
+  filters.account_id = null
+  monthFilter.value = ''
+  dayFilter.value = ''
+  directionFilter.value = 'all'
   reload()
 }
 
