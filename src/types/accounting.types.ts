@@ -883,6 +883,8 @@ export interface LoanSummary {
   id: number
   lender: string
   name: string
+  /** SUNAT: número de resolución; banco: número de crédito (o de solicitud). */
+  number: string | null
   currency: 'PEN' | 'USD'
   principal: number
   annual_rate: number | null

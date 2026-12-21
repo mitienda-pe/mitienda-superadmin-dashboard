@@ -186,6 +186,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="text-sm">
                 <span class="font-medium text-gray-800">{{ loan.name }}</span>
+                <span v-if="loan.number" class="text-gray-500"> · {{ loanReference(loan) }}</span>
                 <span class="text-gray-500">
                   · {{ loanMoney(loan, loan.principal) }}<template v-if="loan.annual_rate"> al {{ loan.annual_rate }} % anual</template>
                   · cuota {{ loan.paid_count }} de {{ loan.installments }} pagada
@@ -406,6 +407,13 @@ function format(value: number): string {
   if (rounded === 0) return '-'
   const text = Math.abs(rounded).toLocaleString('es-PE')
   return rounded < 0 ? `(${text})` : text
+}
+
+// SUNAT aprueba cada fraccionamiento con una resolución; el banco identifica el crédito con su número.
+function loanReference(loan: LoanSummary): string {
+  if (!loan.number) return ''
+  if (loan.lender === 'SUNAT') return `Resolución ${loan.number}`
+  return /^\d/.test(loan.number) ? `Crédito N.° ${loan.number}` : loan.number
 }
 
 function loanMoney(loan: LoanSummary, amount: number): string {
