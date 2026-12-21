@@ -175,7 +175,10 @@
       <!-- Préstamos -->
       <div v-if="data.loans.length" class="bg-white rounded-xl border border-gray-200">
         <div class="px-4 py-3 border-b border-gray-100">
-          <h2 class="text-sm font-semibold text-gray-800">Préstamos</h2>
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold text-gray-800">Préstamos</h2>
+            <Button v-if="authStore.canWriteFinance" label="Cargar préstamo" icon="pi pi-upload" size="small" severity="secondary" outlined @click="loanDialog?.open()" />
+          </div>
           <p class="text-xs text-gray-500">
             Según su cronograma, dando por pagada toda cuota ya vencida. De cada cuota, solo el interés y el seguro son
             gasto; la amortización devuelve capital.
@@ -346,6 +349,7 @@
         </div>
       </template>
     </Dialog>
+    <LoanScheduleDialog ref="loanDialog" kind="bank" @loaded="load" />
   </div>
 </template>
 
@@ -362,6 +366,8 @@ import SelectButton from 'primevue/selectbutton'
 import { useToast } from 'primevue/usetoast'
 import { getCashFlow, setCashBalance, saveCashPlanItem, deleteCashPlanItem, accountingErrorMessage } from '@/api/accounting.api'
 import type { CashAccount, CashFlow, CashFlowLine, CashPlanItem, LoanSummary } from '@/types/accounting.types'
+import LoanScheduleDialog from '@/components/accounting/LoanScheduleDialog.vue'
+import { useAuthStore } from '@/stores/auth.store'
 
 type Section = 'in' | 'out'
 
@@ -385,6 +391,8 @@ const FREQUENCIES = [
 const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'set', 'oct', 'nov', 'dic']
 
 const toast = useToast()
+const authStore = useAuthStore()
+const loanDialog = ref<InstanceType<typeof LoanScheduleDialog> | null>(null)
 const data = ref<CashFlow | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)

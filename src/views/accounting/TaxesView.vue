@@ -17,7 +17,7 @@
     <div v-if="overview" class="bg-white rounded-xl border border-gray-200 p-5">
       <div class="flex flex-wrap items-baseline justify-between gap-2 mb-3">
         <h2 class="font-semibold text-gray-900">Deuda con SUNAT</h2>
-        <Button v-if="authStore.canWriteFinance" label="Cargar préstamo o fraccionamiento" icon="pi pi-upload" size="small" severity="secondary" outlined @click="openSchedule" />
+        <Button v-if="authStore.canWriteFinance" label="Cargar fraccionamiento" icon="pi pi-upload" size="small" severity="secondary" outlined @click="scheduleDialog?.open()" />
         <span class="text-sm text-gray-500">
           Total adeudado
           <span class="text-lg font-bold text-gray-900 tabular-nums ml-1">{{ whole(overview.debt.overdue + overview.debt.installments) }}</span>
@@ -592,68 +592,7 @@
         />
       </template>
     </Dialog>
-    <Dialog :draggable="false" v-model:visible="scheduleVisible" header="Cargar préstamo o fraccionamiento" modal :style="{ width: '44rem' }">
-      <div class="space-y-3">
-        <p class="text-sm text-gray-600">
-          <b>Préstamo del banco:</b> el PDF del cronograma de pagos del BCP (o el estado de cuenta de la línea Capital de Trabajo de BBVA)
-          con su clave; el número del crédito sale del PDF.
-          <b>Fraccionamiento de SUNAT:</b> el cronograma de la resolución en CSV, una cuota por fila con
-          <b>número; vencimiento; amortización; interés; total</b> (fechas DD/MM/AAAA).
-          Si el número ya está cargado, se reemplazan sus cuotas y las pagadas siguen pagadas.
-        </p>
-        <input type="file" accept=".csv,text/csv,.pdf,application/pdf" class="block w-full text-sm text-gray-600" @change="onScheduleFile" />
-        <div v-if="scheduleIsPdf" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <InputText v-model="schedule.password" type="password" autocomplete="off" placeholder="Clave del PDF (p. ej. el RUC)" class="w-full" @keyup.enter="previewSchedule" />
-          <InputText v-model="schedule.name" placeholder="Nombre (opcional)" class="w-full" />
-          <Button label="Leer PDF" icon="pi pi-file" size="small" severity="secondary" outlined :loading="scheduleSaving" :disabled="!schedule.file" @click="previewSchedule" />
-        </div>
-        <div v-else-if="schedule.file" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <InputText v-model="schedule.name" placeholder="Nombre, p. ej. Fraccionamiento IGV 05-2026" class="w-full" />
-          <InputText v-model="schedule.number" placeholder="N.º de documento (0230…)" class="w-full" />
-          <Button label="Leer CSV" icon="pi pi-file" size="small" severity="secondary" outlined :loading="scheduleSaving" @click="previewSchedule" />
-        </div>
-        <div v-if="schedulePreview" class="space-y-2 text-sm">
-          <p v-if="scheduleIsPdf">
-            <b>{{ schedulePreview.name }}</b> · {{ schedulePreview.lender }} n.º {{ schedulePreview.number }}
-            <template v-if="schedulePreview.annual_rate !== null"> · TEA {{ schedulePreview.annual_rate }} %</template>
-            <template v-if="schedulePreview.disbursed_at"> · desembolsado el {{ formatDate(schedulePreview.disbursed_at) }}</template>
-          </p>
-          <p>
-            <b>{{ schedulePreview.installments.length }}</b> cuotas, del {{ formatDate(schedulePreview.first_due) }} al {{ formatDate(schedulePreview.last_due) }}
-            · capital {{ money(schedulePreview.principal) }} · interés {{ money(schedulePreview.interest) }}
-            <template v-if="schedulePreview.insurance > 0"> · desgravamen {{ money(schedulePreview.insurance) }}</template>
-            · total {{ money(schedulePreview.total) }}
-            · <span :class="schedulePreview.created ? 'text-gray-600' : 'text-amber-700'">{{ schedulePreview.created ? 'nuevo' : 'ya existe: se reemplazan sus cuotas' }}</span>
-          </p>
-          <div class="max-h-60 overflow-y-auto border border-gray-200 rounded-lg">
-            <table class="w-full text-xs">
-              <thead class="bg-gray-50 text-gray-500 sticky top-0">
-                <tr>
-                  <th class="px-2 py-1 text-left font-medium">N.º</th>
-                  <th class="px-2 py-1 text-left font-medium">Vence</th>
-                  <th class="px-2 py-1 text-right font-medium">Amortización</th>
-                  <th class="px-2 py-1 text-right font-medium">Interés</th>
-                  <th class="px-2 py-1 text-right font-medium">Cuota</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-gray-100">
-                <tr v-for="i in schedulePreview.installments" :key="i.number">
-                  <td class="px-2 py-1">{{ i.number }}</td>
-                  <td class="px-2 py-1 whitespace-nowrap">{{ formatDate(i.due_date) }}</td>
-                  <td class="px-2 py-1 text-right tabular-nums">{{ money(i.principal) }}</td>
-                  <td class="px-2 py-1 text-right tabular-nums">{{ money(i.interest) }}</td>
-                  <td class="px-2 py-1 text-right tabular-nums">{{ money(i.total) }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-      <template #footer>
-        <Button label="Cancelar" text @click="scheduleVisible = false" />
-        <Button label="Cargar" icon="pi pi-check" :loading="scheduleSaving" :disabled="!schedulePreview" @click="saveSchedule" />
-      </template>
-    </Dialog>
+    <LoanScheduleDialog ref="scheduleDialog" kind="sunat" @loaded="loadOverview(true)" />
   </div>
 </template>
 
@@ -668,14 +607,15 @@ import Dropdown from 'primevue/dropdown'
 import Checkbox from 'primevue/checkbox'
 import { useToast } from 'primevue/usetoast'
 import SectionTabs from '@/components/layout/SectionTabs.vue'
+import LoanScheduleDialog from '@/components/accounting/LoanScheduleDialog.vue'
 import { parseSunatRetentionXml, normalizeDocumentNumber, type SunatRetention } from '@/utils/sunat-retention'
 import { ACCOUNTING_TABS } from '@/config/sections.config'
 import { useAuthStore } from '@/stores/auth.store'
 import {
   getTaxSettlement, getTaxRetentions, createTaxRetention, deleteTaxRetention, importTaxPayments, getTaxOverview, accountingErrorMessage,
-  importLoanSchedule, setTaxPaymentTax, setTaxPeriod,
+  setTaxPaymentTax, setTaxPeriod,
   type TaxKind, type TaxAssign, type TaxStatus,
-  type TaxSettlement, type TaxRetention, type TaxPayment, type TaxPaymentsImport, type TaxOverview, type TaxPaidItem, type TaxMonth, type LoanScheduleImport
+  type TaxSettlement, type TaxRetention, type TaxPayment, type TaxPaymentsImport, type TaxOverview, type TaxPaidItem, type TaxMonth
 } from '@/api/accounting.api'
 
 const toast = useToast()
@@ -988,54 +928,7 @@ async function runImport() {
 }
 
 // --- Cronograma de un fraccionamiento ---
-const scheduleVisible = ref(false)
-const scheduleSaving = ref(false)
-const schedule = reactive({ name: '', number: '', password: '', file: null as File | null })
-const schedulePreview = ref<LoanScheduleImport | null>(null)
-const scheduleIsPdf = computed(() => !!schedule.file && (schedule.file.type === 'application/pdf' || /\.pdf$/i.test(schedule.file.name)))
-
-function openSchedule() {
-  schedule.name = ''
-  schedule.number = ''
-  schedule.password = ''
-  schedule.file = null
-  schedulePreview.value = null
-  scheduleVisible.value = true
-}
-
-function onScheduleFile(event: Event) {
-  schedule.file = (event.target as HTMLInputElement).files?.[0] ?? null
-  schedulePreview.value = null
-  // El CSV pide nombre y número; el PDF, su clave: se lee con el botón.
-}
-
-async function previewSchedule() {
-  if (!schedule.file) return
-  schedulePreview.value = null
-  scheduleSaving.value = true
-  try {
-    schedulePreview.value = (await importLoanSchedule(schedule.file, schedule.name, schedule.number, false, schedule.password)).data
-  } catch (e) {
-    toast.add({ severity: 'error', summary: 'No se pudo leer', detail: accountingErrorMessage(e), life: 7000 })
-  } finally {
-    scheduleSaving.value = false
-  }
-}
-
-async function saveSchedule() {
-  if (!schedule.file) return
-  scheduleSaving.value = true
-  try {
-    const res = await importLoanSchedule(schedule.file, schedule.name, schedule.number, true, schedule.password)
-    toast.add({ severity: 'success', summary: res.message, life: 6000 })
-    scheduleVisible.value = false
-    loadOverview(true)
-  } catch (e) {
-    toast.add({ severity: 'error', summary: 'No se pudo cargar', detail: accountingErrorMessage(e), life: 7000 })
-  } finally {
-    scheduleSaving.value = false
-  }
-}
+const scheduleDialog = ref<InstanceType<typeof LoanScheduleDialog> | null>(null)
 
 onMounted(load)
 </script>
