@@ -417,6 +417,14 @@ export interface BankInflows {
   total: BankInflowAmounts
   sales: BankInflowAmounts
   own_transfers: BankInflowAmounts
+  /** Lo que salió, por destino; importes sin signo. `in_total`/`movements` igual que en los orígenes. */
+  outflows: {
+    destinations: BankInflowOrigin[]
+    total: BankInflowAmounts
+    own_transfers: BankInflowAmounts
+  }
+  /** Lo que entró menos lo que salió. */
+  net: BankInflowAmounts
   missing_rates: number
 }
 

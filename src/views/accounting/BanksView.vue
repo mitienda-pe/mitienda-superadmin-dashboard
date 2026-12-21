@@ -14,12 +14,12 @@
       <div class="flex flex-wrap gap-2">
         <Button
           v-if="authStore.areas.includes('accounting') && accounts.length > 0"
-          label="Ingresos por origen"
+          label="Ingresos y egresos"
           icon="pi pi-chart-bar"
           severity="secondary"
           outlined
-          v-tooltip.bottom="'Cuánto entró a los bancos en un período, sin contar las transferencias entre cuentas propias'"
-          @click="inflowsVisible = true"
+          v-tooltip.bottom="'Cuánto entró y salió de los bancos en un período, sin contar las transferencias entre cuentas propias'"
+          @click="openInflows()"
         />
         <template v-if="authStore.canWriteFinance">
         <Button
@@ -38,6 +38,12 @@
         </template>
       </div>
     </div>
+
+    <!-- Lo que entró y salió en el mes -->
+    <BankMonthScorecard
+      v-if="authStore.areas.includes('accounting') && accounts.length > 0"
+      @detail="openInflows"
+    />
 
     <!-- Cuentas -->
     <div v-if="accounts.length > 0" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -825,7 +831,7 @@
 
     <!-- Reporte de detracciones de SUNAT: se monta al abrir para empezar limpio -->
     <DetractionReportDialog v-if="detractionsVisible" v-model:visible="detractionsVisible" @applied="reload" />
-    <BankInflowsDialog v-if="inflowsVisible" v-model:visible="inflowsVisible" />
+    <BankInflowsDialog v-if="inflowsVisible" v-model:visible="inflowsVisible" :initial-from="inflowsRange?.[0]" :initial-to="inflowsRange?.[1]" />
 
     <!-- Importar -->
     <Dialog :draggable="false" v-model:visible="importVisible" modal header="Importar movimientos del banco" :style="{ width: '36rem' }">
@@ -1077,6 +1083,7 @@
 import SectionTabs from '@/components/layout/SectionTabs.vue'
 import DetractionReportDialog from '@/components/accounting/DetractionReportDialog.vue'
 import BankInflowsDialog from '@/components/accounting/BankInflowsDialog.vue'
+import BankMonthScorecard from '@/components/accounting/BankMonthScorecard.vue'
 import LoanInstallmentPicker from '@/components/accounting/LoanInstallmentPicker.vue'
 import SunatTaxSplit from '@/components/accounting/SunatTaxSplit.vue'
 import { ACCOUNTING_TABS } from '@/config/sections.config'
@@ -1873,6 +1880,12 @@ watch(reconcileVisible, visible => {
 
 const detractionsVisible = ref(false)
 const inflowsVisible = ref(false)
+const inflowsRange = ref<[string, string] | null>(null)
+/** Sin rango abre en "este año"; desde el scorecard, en el mes que se está viendo. */
+function openInflows(from?: string, to?: string) {
+  inflowsRange.value = from && to ? [from, to] : null
+  inflowsVisible.value = true
+}
 
 // --- Importar ---
 const importVisible = ref(false)

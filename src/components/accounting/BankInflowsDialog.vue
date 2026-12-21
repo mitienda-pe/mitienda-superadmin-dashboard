@@ -3,16 +3,16 @@
     :draggable="false"
     :visible="visible"
     modal
-    header="Ingresos por origen"
+    header="Ingresos y egresos"
     :style="{ width: '52rem' }"
     :breakpoints="{ '640px': '96vw' }"
     @update:visible="emit('update:visible', $event)"
   >
     <div class="space-y-4">
       <p class="text-sm text-gray-500">
-        Lo que entró a las cuentas de banco en el período, según cómo se concilió cada abono. Las transferencias entre
-        cuentas propias no suman: se contarían dos veces. Lo que llega desde Culqi, Mercado Pago o la caja sí suma, porque
-        recién ahí entra al banco.
+        Lo que entró y salió de las cuentas de banco en el período, según cómo se concilió cada movimiento. Las
+        transferencias entre cuentas propias no suman: se contarían dos veces. Lo que llega desde Culqi, Mercado Pago o la
+        caja sí suma, porque recién ahí entra al banco; lo que se retira a la caja o paga la tarjeta sí suma como egreso.
       </p>
 
       <div class="flex flex-wrap items-end gap-3">
@@ -93,16 +93,67 @@
           </table>
         </div>
 
+        <div class="overflow-x-auto border border-gray-200 rounded-lg">
+          <table class="w-full text-sm">
+            <thead class="bg-gray-50 text-gray-500 text-xs uppercase">
+              <tr>
+                <th class="text-left px-3 py-2">Destino</th>
+                <th class="text-right px-3 py-2">Soles</th>
+                <th class="text-right px-3 py-2">Dólares</th>
+                <th class="text-right px-3 py-2">Total en S/</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in outRows" :key="row.key" class="border-t border-gray-100">
+                <td class="px-3 py-2">
+                  {{ row.label }}
+                  <span class="text-xs text-gray-400">· {{ row.movements }} mov.</span>
+                </td>
+                <td class="px-3 py-2 text-right tabular-nums">{{ amount(row.PEN, 'PEN') }}</td>
+                <td class="px-3 py-2 text-right tabular-nums">{{ amount(row.USD, 'USD') }}</td>
+                <td class="px-3 py-2 text-right tabular-nums">{{ amount(row.soles, 'PEN') }}</td>
+              </tr>
+              <tr class="border-t-2 border-gray-300 font-semibold text-gray-900">
+                <td class="px-3 py-2">Total que salió</td>
+                <td class="px-3 py-2 text-right tabular-nums">{{ amount(data.outflows.total.PEN, 'PEN') }}</td>
+                <td class="px-3 py-2 text-right tabular-nums">{{ amount(data.outflows.total.USD, 'USD') }}</td>
+                <td class="px-3 py-2 text-right tabular-nums text-red-600">{{ amount(data.outflows.total.soles, 'PEN') }}</td>
+              </tr>
+              <tr class="border-t border-gray-100 text-gray-400">
+                <td class="px-3 py-2">No suman: transferencias a cuentas propias</td>
+                <td class="px-3 py-2 text-right tabular-nums">{{ amount(data.outflows.own_transfers.PEN, 'PEN') }}</td>
+                <td class="px-3 py-2 text-right tabular-nums">{{ amount(data.outflows.own_transfers.USD, 'USD') }}</td>
+                <td class="px-3 py-2 text-right tabular-nums">{{ amount(data.outflows.own_transfers.soles, 'PEN') }}</td>
+              </tr>
+              <tr v-for="row in outFlagged" :key="row.key" class="border-t border-gray-100 text-amber-700">
+                <td class="px-3 py-2">
+                  No suman: {{ row.label.toLowerCase() }}
+                  <span class="text-xs">· {{ row.movements }} mov.</span>
+                </td>
+                <td class="px-3 py-2 text-right tabular-nums">{{ amount(row.PEN, 'PEN') }}</td>
+                <td class="px-3 py-2 text-right tabular-nums">{{ amount(row.USD, 'USD') }}</td>
+                <td class="px-3 py-2 text-right tabular-nums">{{ amount(row.soles, 'PEN') }}</td>
+              </tr>
+              <tr class="border-t-2 border-gray-300 font-semibold" :class="data.net.soles < 0 ? 'text-red-600' : 'text-gray-900'">
+                <td class="px-3 py-2">Neto (entró − salió)</td>
+                <td class="px-3 py-2 text-right tabular-nums">{{ signed(data.net.PEN, 'PEN') }}</td>
+                <td class="px-3 py-2 text-right tabular-nums">{{ signed(data.net.USD, 'USD') }}</td>
+                <td class="px-3 py-2 text-right tabular-nums">{{ signed(data.net.soles, 'PEN') }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
         <p v-if="counted.some((o) => o.key === 'detracciones')" class="text-xs text-gray-500">
           Las detracciones son parte de lo cobrado, pero esa plata queda en el Banco de la Nación y solo sirve para pagar
           impuestos a SUNAT.
         </p>
-        <p v-if="flagged.length > 0" class="text-xs text-amber-700">
-          Hay abonos marcados como transferencia sin su otro lado: no se sabe si vienen de una cuenta propia. Búscalos con
+        <p v-if="flagged.length > 0 || outFlagged.length > 0" class="text-xs text-amber-700">
+          Hay movimientos marcados como transferencia sin su otro lado: no se sabe si vienen de una cuenta propia. Búscalos con
           el filtro "Sin pareja" y enlázalos, o cámbiales la etiqueta si vienen de afuera.
         </p>
         <p v-if="data.missing_rates > 0" class="text-xs text-red-600">
-          {{ data.missing_rates }} abonos en dólares no tienen tipo de cambio: no están en la columna "Total en S/".
+          {{ data.missing_rates }} movimientos en dólares no tienen tipo de cambio: no están en la columna "Total en S/".
         </p>
         <p class="text-xs text-gray-500">
           Cuentas:
@@ -124,7 +175,7 @@ import { useFormatters } from '@/composables/useFormatters'
 import { getBankInflows, accountingErrorMessage } from '@/api/accounting.api'
 import type { BankInflows } from '@/types/accounting.types'
 
-const props = defineProps<{ visible: boolean }>()
+const props = defineProps<{ visible: boolean; initialFrom?: string; initialTo?: string }>()
 const emit = defineEmits<{ 'update:visible': [value: boolean] }>()
 
 const { formatDate } = useFormatters()
@@ -142,8 +193,8 @@ const PRESETS: { label: string; range: () => [string, string] }[] = [
   { label: 'Año pasado', range: () => [`${today.getFullYear() - 1}-01-01`, `${today.getFullYear() - 1}-12-31`] }
 ]
 
-const from = ref(`${today.getFullYear()}-01-01`)
-const to = ref(iso(today))
+const from = ref(props.initialFrom ?? `${today.getFullYear()}-01-01`)
+const to = ref(props.initialTo ?? iso(today))
 const data = ref<BankInflows | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
@@ -153,10 +204,17 @@ const counted = computed(() => data.value?.origins.filter((o) => o.in_total && (
 const salesRows = computed(() => counted.value.filter((o) => o.sales))
 const otherRows = computed(() => counted.value.filter((o) => !o.sales))
 const flagged = computed(() => data.value?.origins.filter((o) => !o.in_total && (o.PEN !== 0 || o.USD !== 0)) ?? [])
+const outRows = computed(() => data.value?.outflows.destinations.filter((o) => o.in_total && (o.PEN !== 0 || o.USD !== 0)) ?? [])
+const outFlagged = computed(() => data.value?.outflows.destinations.filter((o) => !o.in_total && (o.PEN !== 0 || o.USD !== 0)) ?? [])
 
 function amount(value: number, currency: 'PEN' | 'USD') {
   if (value === 0) return '—'
   return `${currency === 'USD' ? 'US$' : 'S/'} ${value.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
+
+function signed(value: number, currency: 'PEN' | 'USD') {
+  if (value === 0) return '—'
+  return (value < 0 ? '−' : '+') + amount(Math.abs(value), currency)
 }
 
 function applyPreset(range: () => [string, string]) {
