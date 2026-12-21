@@ -663,8 +663,14 @@ export interface LoanScheduleImport {
   created: boolean
   name: string
   number: string
+  lender: string
+  /** TEA del préstamo; los fraccionamientos de SUNAT no la traen. */
+  annual_rate: number | null
+  disbursed_at: string | null
   principal: number
   interest: number
+  /** Desgravamen y comisiones de las cuotas (solo los préstamos del banco). */
+  insurance: number
   total: number
   first_due: string
   last_due: string
@@ -673,12 +679,17 @@ export interface LoanScheduleImport {
   linked: number
 }
 
-/** Cronograma de un fraccionamiento de SUNAT: CSV con número; vencimiento; amortización; interés; total. */
-export async function importLoanSchedule(file: File, name: string, number: string, execute: boolean) {
+/**
+ * Cronograma de un préstamo: CSV de un fraccionamiento de SUNAT (número; vencimiento;
+ * amortización; interés; total) o el PDF del banco (cronograma del BCP o estado de la
+ * línea BBVA) con su clave. Con PDF, el número y el banco salen del archivo.
+ */
+export async function importLoanSchedule(file: File, name: string, number: string, execute: boolean, password = '') {
   const form = new FormData()
   form.append('file', file)
   form.append('name', name)
   form.append('number', number)
+  if (password) form.append('password', password)
   if (execute) form.append('execute', '1')
 
   const res = await api.post<{ message: string; data: LoanScheduleImport }>(`${BASE}/loan-schedule`, form, {
